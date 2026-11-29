@@ -272,6 +272,11 @@ def test_heavy_jobs_follow_the_code_output():
                 "uv run --no-sync ty check src/py_launch_blueprint/",
                 "uv run --no-sync lint-imports",
                 "uv run --no-sync tach check",
+                "uv run --no-sync tach check-external",
+                (
+                    "uv run --no-sync python scripts/check_api_compat.py "
+                    "--format github --allow-declared-breaking"
+                ),
             ],
         ),
     ],

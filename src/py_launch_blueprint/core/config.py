@@ -30,19 +30,18 @@ are validated against :mod:`core.settings` (the ``[output]`` / ``[logging]``
 tables).
 
 Secrets are **never** stored in the config file (R8): the token resolves from
-``--token`` then ``$PLBP_TOKEN`` only — never from a file. This module only
-*loads* and *writes* configuration; it never prints.
+explicit ``token_override`` or ``$PLBP_TOKEN`` only — never from a file. This
+module only *loads* and *writes* configuration; it never prints.
 """
 
 import contextlib
 import os
 import tempfile
 import tomllib
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
-
-import tomli_w
 
 from py_launch_blueprint.core import paths
 from py_launch_blueprint.core.errors import ConfigError
@@ -53,6 +52,19 @@ from py_launch_blueprint.core.settings import (
     settings_from_layers,
 )
 
+__all__ = [
+    "TOKEN_ENV_VAR",
+    "Config",
+    "get_config_dir",
+    "get_default_config_path",
+    "get_file_value",
+    "load_config",
+    "read_config_for_write",
+    "set_config_value",
+    "update_config_values",
+    "write_config_data",
+]
+
 TOKEN_ENV_VAR = "PLBP_TOKEN"  # noqa: S105 # nosec B105 — env var name, not a secret value
 
 
@@ -60,7 +72,7 @@ TOKEN_ENV_VAR = "PLBP_TOKEN"  # noqa: S105 # nosec B105 — env var name, not a 
 class Config:
     """Resolved runtime configuration."""
 
-    #: Auth token, from ``--token`` or ``$PLBP_TOKEN`` only (never a file).
+    #: Auth token, from explicit ``token_override`` or ``$PLBP_TOKEN`` only (never a file).
     token: str | None = None
     #: Where the token came from ("flag", "env", or None).
     source: str | None = None
@@ -210,6 +222,20 @@ def read_config_for_write(config_path: Path) -> dict[str, Any]:
         ) from exc
 
 
+def _import_tomli_w() -> Any:  # noqa: ANN401 - dynamic optional dependency
+    try:
+        import tomli_w
+    except ModuleNotFoundError as exc:
+        if exc.name and exc.name.split(".")[0] == "tomli_w":
+            raise ModuleNotFoundError(
+                "writing TOML config files requires the 'config' extra: "
+                "pip install 'py-launch-blueprint[config]' "
+                "(or 'py-launch-blueprint[cli]')"
+            ) from exc
+        raise
+    return tomli_w
+
+
 def write_config_data(config_path: Path, data: dict[str, Any]) -> None:
     """Write a config dict as TOML, atomically, restricted to the owner.
 
@@ -219,6 +245,7 @@ def write_config_data(config_path: Path, data: dict[str, Any]) -> None:
     the file 0600 from the first byte — users habitually put sensitive
     things in CLI config files even though the schema holds no secrets.
     """
+    tomli_w = _import_tomli_w()
     config_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     rendered = tomli_w.dumps(data)
     fd, tmp_name = tempfile.mkstemp(
@@ -243,13 +270,32 @@ def set_config_value(config_path: Path, dotted_key: str, raw_value: str) -> str:
     invalid values (secrets are not part of the schema, so cannot be set
     here), or a corrupt existing file (see :func:`read_config_for_write`).
     """
-    section, key = parse_key(dotted_key)
-    value = coerce_value(section, key, raw_value)
+    updated = update_config_values(config_path, {dotted_key: raw_value})
+    return updated[dotted_key]
+
+
+def update_config_values(
+    config_path: Path, values: Mapping[str, str]
+) -> dict[str, str]:
+    """Validate and atomically write multiple ``section.key`` values.
+
+    Validates all keys and values before reading or modifying the target file.
+    Returns a mapping from each dotted key to its coerced value.
+    """
+    parsed: list[tuple[str, str, str, str]] = []
+    coerced_map: dict[str, str] = {}
+    for dotted_key, raw_value in values.items():
+        section, key = parse_key(dotted_key)
+        coerced = coerce_value(section, key, raw_value)
+        parsed.append((dotted_key, section, key, coerced))
+        coerced_map[dotted_key] = coerced
+
     data = read_config_for_write(config_path)
-    table = data.get(section)
-    if not isinstance(table, dict):
-        table = {}
-    table[key] = value
-    data[section] = table
+    for _dotted_key, section, key, coerced in parsed:
+        table = data.get(section)
+        if not isinstance(table, dict):
+            table = {}
+        table[key] = coerced
+        data[section] = table
     write_config_data(config_path, data)
-    return value
+    return coerced_map

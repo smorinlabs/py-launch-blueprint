@@ -64,4 +64,4 @@ jobs:
             echo "$HOME/.cargo/bin"
           } >> "$GITHUB_PATH"
       - name: Generate and exercise a fresh application
-        run: uv run --locked --extra web pytest tests/bootstrap -m live -s
+        run: uv run --locked --extra cli --extra web pytest tests/bootstrap -m live -s

@@ -17,31 +17,52 @@
 # IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 # CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-"""The web logging *profile* (WEB-12) — policy over the shared core pipeline.
+"""The web logging *profile* (WEB-12) — policy over the shared pipeline.
 
-Same engine as the CLI (``core/logging.py``), different policy: level and
-format come from :class:`~py_launch_blueprint.web.settings.WebSettings` env
-vars only (12-factor), the default is INFO + JSON lines (structured output is
-the contract, not a TTY accident), and there is **no file sink** — a service
+Same engine as the CLI (``py_launch_blueprint.logging``), different policy:
+level and format come from :class:`~py_launch_blueprint.web.settings.WebSettings`
+env vars only (12-factor), the default is INFO + JSON lines (structured output
+is the contract, not a TTY accident), and there is **no file sink** — a service
 logs to stderr and the platform owns rotation and shipping.
 
-uvicorn's loggers are folded into the same pipeline: ``uvicorn``/
-``uvicorn.error`` propagate to the root structlog handlers (server lifecycle
-lines come out structured like everything else), and ``uvicorn.access`` is
-silenced — the canonical ``http_request`` event emitted by
-:class:`~py_launch_blueprint.web.middleware.RequestIDMiddleware` replaces it,
-carrying ``request_id``, the route template, and ``duration_ms``.
-
-Called at the top of ``create_app()`` so logging is configured before any
-code that can log runs (telemetry wiring logs during app construction).
+OpenTelemetry trace correlation (``trace_id``/``span_id``) is injected here via
+``extra_processors`` so neither ``core`` nor ``py_launch_blueprint.logging``
+imports ``opentelemetry`` (ADR 0020).
 """
 
+import importlib
 import logging
+from typing import Any
 
-from py_launch_blueprint.core.logging import LOG_LEVELS, LogFormat, configure_logging
+from structlog.typing import EventDict, WrappedLogger
+
+from py_launch_blueprint.logging import LOG_LEVELS, LogFormat, configure_logging
 from py_launch_blueprint.web.settings import WebSettings
 
 __all__ = ["configure_web_logging"]
+
+# Soft otel import, cached at module load (same dynamic-import rationale as
+# web/telemetry.py: the `otel` extra is optional and ty must not see it).
+try:
+    _otel_trace: Any = importlib.import_module("opentelemetry.trace")
+except ModuleNotFoundError:
+    _otel_trace = None
+
+
+def _add_trace_context(
+    logger: WrappedLogger, method_name: str, event_dict: EventDict
+) -> EventDict:
+    """Stamp ``trace_id``/``span_id`` so web logs join with traces (WEB-10).
+
+    No-op unless the ``otel`` extra is installed AND a span is recording.
+    """
+    if _otel_trace is None:
+        return event_dict
+    ctx = _otel_trace.get_current_span().get_span_context()
+    if ctx.is_valid:
+        event_dict["trace_id"] = format(ctx.trace_id, "032x")
+        event_dict["span_id"] = format(ctx.span_id, "016x")
+    return event_dict
 
 
 def configure_web_logging(settings: WebSettings) -> None:
@@ -57,6 +78,7 @@ def configure_web_logging(settings: WebSettings) -> None:
     configure_logging(
         level=LOG_LEVELS[settings.log_level],
         fmt=LogFormat(settings.log_format),
+        extra_processors=(_add_trace_context,),
     )
     # uvicorn configures its own handlers before loading the app factory;
     # detach them so server lifecycle logs flow through the root structlog

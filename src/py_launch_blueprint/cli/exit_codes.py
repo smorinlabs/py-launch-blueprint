@@ -17,8 +17,39 @@
 # IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 # CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-"""Exit codes — re-exported from ``core`` so the CLI has a local import point."""
+"""CLI process exit codes and domain-error mapping (ADR 0020).
 
-from py_launch_blueprint.core.errors import ExitCode
+Owned by ``cli`` (not ``core``) so the library stays transport-agnostic while
+the CLI maps domain errors to stable, append-only POSIX exit codes.
+"""
 
-__all__ = ["ExitCode"]
+from enum import IntEnum
+
+from py_launch_blueprint.core import APIError, AuthError, ConfigError, PyError
+
+__all__ = ["ExitCode", "exit_code_for_error"]
+
+
+class ExitCode(IntEnum):
+    """Process exit codes (documented in EXAMPLECLI.md).
+
+    Keep this table stable and append-only: scripts depend on the numbers.
+    """
+
+    SUCCESS = 0
+    CONFIG = 1
+    AUTH = 2
+    API = 3
+    IO = 4
+    INTERRUPT = 5
+
+
+def exit_code_for_error(exc: PyError) -> ExitCode:
+    """Map a domain :class:`PyError` to its CLI process :class:`ExitCode`."""
+    if isinstance(exc, ConfigError):
+        return ExitCode.CONFIG
+    if isinstance(exc, AuthError):
+        return ExitCode.AUTH
+    if isinstance(exc, APIError):
+        return ExitCode.API
+    return ExitCode.API

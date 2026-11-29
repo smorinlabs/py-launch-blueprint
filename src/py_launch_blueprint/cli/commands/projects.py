@@ -29,9 +29,7 @@ from py_launch_blueprint.cli.context import AppContext
 from py_launch_blueprint.cli.groups import SuggestingGroup
 from py_launch_blueprint.cli.options import global_options
 from py_launch_blueprint.composition import build_projects_service
-from py_launch_blueprint.core.errors import AuthError
-from py_launch_blueprint.core.models import ProjectList
-from py_launch_blueprint.core.services import ProjectsService
+from py_launch_blueprint.core import AuthError, ProjectList, ProjectsService
 
 
 @click.group(name="projects", cls=SuggestingGroup)

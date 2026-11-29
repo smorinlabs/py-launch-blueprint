@@ -89,6 +89,32 @@ setup in [§2](#2-checks--configuration).
 - [ ] **Issue/PR templates, Code of Conduct, Contributing** — *Default: on.*
       Files under `.github/`. Edit to taste.
 
+### Driving adapters & monorepo split (decide per project)
+
+`core/` is isolated as a standalone library (`pydantic`-only base install) and
+verified on every PR by `just check-removable cli`, `just check-removable web`,
+and `just check-removable cli web`.
+
+- [ ] **Drop the `cli` adapter (library-only or library + web repo):**
+      Delete `src/<package_name>/cli/`, `tests/cli/`, and `EXAMPLECLI.md`;
+      remove `[project.scripts]` and the `cli` extra from `pyproject.toml`;
+      remove the `cli` module entry from `tach.toml` and `[tool.importlinter]`;
+      drop `--extra cli` from `Justfile`, `lefthook.yml`, and CI.
+- [ ] **Drop the `web` adapter (library-only or library + CLI repo):**
+      Delete `src/<package_name>/web/`, `tests/web/`, `EXAMPLEWEB.md`,
+      `Dockerfile`, `scripts/export_openapi.py`, `docs/api/openapi.json`,
+      `.github/workflows/api-contract.yml`, and
+      `.github/workflows/publish-container.yml`; remove the `web`/`otel` extras
+      from `pyproject.toml` and `web` entries from `tach.toml`,
+      `[tool.importlinter]`, `Justfile`, `lefthook.yml`, and CI.
+- [ ] **Split into a `uv` workspace monorepo later:**
+      Because `cli/` and `web/` import solely from `<package_name>.core`,
+      `<package_name>.composition`, and `<package_name>.logging` (enforced by
+      `tach` `[[interfaces]]`), extracting `cli/` or `web/` into its own
+      `packages/<name>-cli` workspace member requires moving the directory,
+      giving it a `pyproject.toml` depending on `<package_name>`, and updating
+      its import prefix if the core distribution is renamed.
+
 ### Retained machinery (no action needed)
 
 - **Fork guard** — *Default: silenced by your press receipt.* File:

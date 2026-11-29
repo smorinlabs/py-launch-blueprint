@@ -44,10 +44,12 @@ def test_check_runs_its_dependencies_in_parallel():
     assert "parallel" in _recipes()["check"]["attributes"]
 
 
-def test_pytest_recipe_installs_the_web_extra():
-    # A cold .venv without the web extra skips tests/web; under [parallel]
-    # the outcome would depend on whether `typecheck` installed it first.
-    assert "uv run --extra web pytest" in _body(_recipes()["test"])
+def test_pytest_recipe_installs_cli_and_web_extras():
+    # A cold .venv without the cli and web extras skips tests/cli and tests/web;
+    # under [parallel] the outcome would depend on whether `typecheck` installed
+    # them first.
+    body = _body(_recipes()["test"])
+    assert "uv run --extra cli --extra web pytest" in body
 
 
 def test_release_recipe_uses_the_parallel_runner():

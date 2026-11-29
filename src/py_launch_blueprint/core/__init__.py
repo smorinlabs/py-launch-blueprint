@@ -19,67 +19,129 @@
 
 """Reusable library layer (the "core").
 
-This package holds pure business logic and data models with no CLI or
-presentation concerns. Both the CLI (``py_launch_blueprint.cli``) and the
-future web service (``py_launch_blueprint.web``) import from here; ``core``
-never imports from them. Keeping side-effect-free logic in one place is what
-makes a single result object renderable as human text, JSON, or Markdown.
+This package is the sole public interface for internal adapters (``cli``,
+``web``, ``composition``, ``logging``) and carries only ``pydantic`` as an
+unconditional runtime dependency (ADR 0020). It contains pure domain models,
+transport-agnostic errors, abstract ports, services, an in-memory adapter,
+and stdlib-backed config/path/diagnostics utilities.
+
+Core emits diagnostic logs solely via stdlib ``logging`` and attaches a
+:class:`logging.NullHandler` so importing the library never mutates a host
+process's logging configuration.
 """
 
+import logging as _logging
+
+from py_launch_blueprint.core import paths
+from py_launch_blueprint.core._version import VERSION
+from py_launch_blueprint.core.adapters.in_memory import InMemoryProjectsRepository
 from py_launch_blueprint.core.config import (
+    TOKEN_ENV_VAR,
     Config,
     get_config_dir,
     get_default_config_path,
+    get_file_value,
     load_config,
+    read_config_for_write,
     set_config_value,
+    update_config_values,
+    write_config_data,
 )
-from py_launch_blueprint.core.diagnostics import run_diagnostics
+from py_launch_blueprint.core.diagnostics import (
+    MIN_PYTHON,
+    build_bundle,
+    run_diagnostics,
+)
 from py_launch_blueprint.core.errors import (
+    ERROR_CODE_API,
+    ERROR_CODE_AUTH,
+    ERROR_CODE_CONFIG,
+    ERROR_CODE_INTERRUPT,
+    ERROR_CODE_PROJECT_NOT_FOUND,
+    ERROR_CODE_UNEXPECTED,
+    ERROR_CODE_WORKSPACE_NOT_FOUND,
     APIError,
     AuthError,
     ConfigError,
-    ExitCode,
+    ProjectNotFoundError,
     PyError,
+    WorkspaceNotFoundError,
 )
 from py_launch_blueprint.core.models import (
-    CLIResult,
+    CheckStatus,
     ConfigPath,
     ConfigValue,
+    DiagnosticsBundle,
     DoctorCheck,
     DoctorReport,
     Project,
     ProjectList,
 )
+from py_launch_blueprint.core.paths import APP_NAME
+from py_launch_blueprint.core.ports import ProjectsRepository
+from py_launch_blueprint.core.services import ProjectsService
 from py_launch_blueprint.core.settings import (
+    LOG_LEVELS,
     LoggingSettings,
     OutputSettings,
     Settings,
+    allowed_values,
+    coerce_value,
     parse_key,
     writable_keys,
 )
 
+# Python packaging best practice: libraries attach NullHandler and never
+# configure the root logger on import.
+_logging.getLogger(__name__).addHandler(_logging.NullHandler())
+
 __all__ = [
+    "APP_NAME",
+    "ERROR_CODE_API",
+    "ERROR_CODE_AUTH",
+    "ERROR_CODE_CONFIG",
+    "ERROR_CODE_INTERRUPT",
+    "ERROR_CODE_PROJECT_NOT_FOUND",
+    "ERROR_CODE_UNEXPECTED",
+    "ERROR_CODE_WORKSPACE_NOT_FOUND",
+    "LOG_LEVELS",
+    "MIN_PYTHON",
+    "TOKEN_ENV_VAR",
+    "VERSION",
     "APIError",
     "AuthError",
-    "CLIResult",
+    "CheckStatus",
     "Config",
     "ConfigError",
     "ConfigPath",
     "ConfigValue",
+    "DiagnosticsBundle",
     "DoctorCheck",
     "DoctorReport",
-    "ExitCode",
+    "InMemoryProjectsRepository",
     "LoggingSettings",
     "OutputSettings",
     "Project",
     "ProjectList",
+    "ProjectNotFoundError",
+    "ProjectsRepository",
+    "ProjectsService",
     "PyError",
     "Settings",
+    "WorkspaceNotFoundError",
+    "allowed_values",
+    "build_bundle",
+    "coerce_value",
     "get_config_dir",
     "get_default_config_path",
+    "get_file_value",
     "load_config",
     "parse_key",
+    "paths",
+    "read_config_for_write",
     "run_diagnostics",
     "set_config_value",
+    "update_config_values",
     "writable_keys",
+    "write_config_data",
 ]

@@ -43,10 +43,24 @@ live in ``docs/design/0002-web-api-conventions.md``. Run locally with
 after any route change (a test enforces it).
 """
 
+_WEB_EXTRA_TOP_LEVEL_MODULES = frozenset(
+    {
+        "fastapi",
+        "starlette",
+        "uvicorn",
+        "pydantic_settings",
+        "fastapi_pagination",
+        "slowapi",
+        "prometheus_fastapi_instrumentator",
+        "structlog",
+        "requests",
+    }
+)
+
 try:
     from py_launch_blueprint.web.app import create_app
-except ModuleNotFoundError as exc:  # pragma: no cover - import-time guard
-    if exc.name and exc.name.split(".")[0] in {"fastapi", "starlette"}:
+except ModuleNotFoundError as exc:
+    if exc.name and exc.name.split(".")[0] in _WEB_EXTRA_TOP_LEVEL_MODULES:
         raise ModuleNotFoundError(
             "the web service requires the 'web' extra: "
             "pip install 'py-launch-blueprint[web]' (or: uv sync --extra web)"

@@ -29,14 +29,17 @@ import platform
 import click
 from click.shell_completion import get_completion_class
 
-from py_launch_blueprint import __version__
 from py_launch_blueprint.cli.commands import COMMAND_GROUPS
 from py_launch_blueprint.cli.context import AppContext
+from py_launch_blueprint.cli.exit_codes import ExitCode
 from py_launch_blueprint.cli.groups import SuggestingGroup
 from py_launch_blueprint.cli.options import global_options
-from py_launch_blueprint.core.diagnostics import build_bundle, run_diagnostics
-from py_launch_blueprint.core.errors import ExitCode
-from py_launch_blueprint.core.paths import APP_NAME
+from py_launch_blueprint.core import (
+    APP_NAME,
+    VERSION,
+    build_bundle,
+    run_diagnostics,
+)
 
 # Derived from the single APP_NAME source (core/paths.py) — not greppable
 # user-facing literals, so they track a rename automatically. The env-var
@@ -49,7 +52,7 @@ def _print_version(ctx: click.Context, _param: click.Parameter, value: bool) -> 
     """Eager callback: print version + runtime info, then exit."""
     if not value or ctx.resilient_parsing:
         return
-    click.echo(f"{_PROG_NAME} {__version__}")
+    click.echo(f"{_PROG_NAME} {VERSION}")
     click.echo(f"python {platform.python_version()}")
     click.echo(f"platform {platform.platform()}")
     ctx.exit()

@@ -32,16 +32,19 @@ from pathlib import Path
 import click
 
 from py_launch_blueprint.cli.output import OutputMode, Renderer
-from py_launch_blueprint.core import paths
-from py_launch_blueprint.core.config import Config, load_config
-from py_launch_blueprint.core.errors import ConfigError
-from py_launch_blueprint.core.logging import (
+from py_launch_blueprint.core import (
     LOG_LEVELS,
+    Config,
+    ConfigError,
+    LoggingSettings,
+    load_config,
+    paths,
+)
+from py_launch_blueprint.logging import (
     LogFormat,
     configure_logging,
     get_logger,
 )
-from py_launch_blueprint.core.settings import LoggingSettings
 
 #: flag_value sentinel for `--log-file` used without a PATH (R11.2).
 LOG_FILE_DEFAULT_SENTINEL = "__PLBP_LOG_FILE_DEFAULT__"

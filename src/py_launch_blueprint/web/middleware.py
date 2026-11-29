@@ -36,7 +36,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 
-from py_launch_blueprint.core.logging import (
+from py_launch_blueprint.logging import (
     bind_contextvars,
     clear_contextvars,
     get_logger,

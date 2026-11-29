@@ -1,46 +1,51 @@
-"""Tests for the core library layer (pure, no CLI)."""
+"""Tests for the core library layer (pure, zero CLI or web dependencies)."""
 
+import builtins
 import logging
 import sys
 from pathlib import Path
+from typing import get_args
 
 import pytest
 
+import py_launch_blueprint as lib
 from py_launch_blueprint.core import (
+    LOG_LEVELS,
+    TOKEN_ENV_VAR,
     Config,
+    ConfigError,
     ConfigPath,
+    LoggingSettings,
     Project,
     ProjectList,
+    get_file_value,
     load_config,
     paths,
-)
-from py_launch_blueprint.core.config import (
-    TOKEN_ENV_VAR,
-    get_file_value,
+    run_diagnostics,
     set_config_value,
+    update_config_values,
+    writable_keys,
 )
-from py_launch_blueprint.core.errors import ConfigError
-from py_launch_blueprint.core.logging import LogFormat, configure_logging, get_logger
-from py_launch_blueprint.core.settings import writable_keys
 
 
-def test_project_list_renders_rows():
-    result = ProjectList(
-        projects=[
-            Project(id="1", name="Alpha", workspace="WS"),
-            Project(id="2", name="Beta", workspace=None),
-        ]
+def test_root_facade_exposes_memory_core():
+    core = lib.create_core(
+        source="memory",
+        projects=[lib.Project(id="1", name="Alpha", workspace="Acme")],
+        workspaces={"Acme": "ws-1"},
     )
-    assert result.table_columns() == ["Name", "Workspace", "ID"]
-    rows = result.table_rows()
-    assert rows[0] == ["Alpha", "WS", "1"]
-    assert rows[1] == ["Beta", "-", "2"]  # None workspace becomes "-"
-    assert result.table_title() == "Projects (2)"
+    assert [p.id for p in core.projects.list_projects(workspace="Acme")] == ["1"]
+    assert core.projects.get_project("1").name == "Alpha"
 
 
-def test_empty_project_list_has_note():
-    result = ProjectList(projects=[])
-    assert result.human_note() == "No projects found."
+def test_create_core_requires_token_for_api_source():
+    with pytest.raises(ValueError, match="token is required"):
+        lib.create_core(source="api", token="")
+
+
+def test_core_logger_attaches_null_handler():
+    core_logger = logging.getLogger("py_launch_blueprint.core")
+    assert any(isinstance(h, logging.NullHandler) for h in core_logger.handlers)
 
 
 def test_project_list_json_round_trips():
@@ -51,7 +56,17 @@ def test_project_list_json_round_trips():
 
 def test_config_path_model():
     result = ConfigPath(path="/home/u/.config/.env", exists=False)
-    assert result.table_rows() == [["/home/u/.config/.env", "no"]]
+    assert result.path == "/home/u/.config/.env"
+    assert result.exists is False
+
+
+def test_diagnostics_has_no_cli_flag_hints(monkeypatch, tmp_path):
+    monkeypatch.delenv(TOKEN_ENV_VAR, raising=False)
+    cfg = load_config(config_file=str(tmp_path / "missing.toml"))
+    report = run_diagnostics(cfg)
+    token_check = next(c for c in report.checks if c.name == "token")
+    assert "--token" not in token_check.detail
+    assert TOKEN_ENV_VAR in token_check.detail
 
 
 def test_load_config_flag_wins(monkeypatch):
@@ -109,6 +124,17 @@ def test_set_config_value_writes_nested_table(tmp_path):
     assert cfg.settings.output.color == "always"
 
 
+def test_update_config_values_writes_batch_atomically(tmp_path):
+    cfg_file = tmp_path / "plbp_config.toml"
+    updated = update_config_values(
+        cfg_file, {"logging.level": "debug", "output.format": "json"}
+    )
+    assert updated == {"logging.level": "debug", "output.format": "json"}
+    cfg = load_config(config_file=str(cfg_file))
+    assert cfg.settings.logging.level == "debug"
+    assert cfg.settings.output.format == "json"
+
+
 def test_set_config_value_rejects_unknown_key(tmp_path):
     cfg_file = tmp_path / "plbp_config.toml"
     with pytest.raises(ConfigError):
@@ -130,11 +156,18 @@ def test_writable_keys_excludes_secrets():
     assert "token" not in keys
 
 
-def test_logging_configures_without_error():
-    configure_logging(level=logging.DEBUG, fmt=LogFormat.JSON)
-    log = get_logger("test")
-    # Should not raise; bound logger supports structured kwargs.
-    log.info("hello", key="value")
+def test_write_config_missing_extra_raises_helpful_error(tmp_path, monkeypatch):
+    real_import = builtins.__import__
+
+    def _block_tomli_w(name, *args, **kwargs):
+        if name == "tomli_w" or name.startswith("tomli_w."):
+            raise ModuleNotFoundError("No module named 'tomli_w'", name="tomli_w")
+        return real_import(name, *args, **kwargs)
+
+    monkeypatch.delitem(sys.modules, "tomli_w", raising=False)
+    monkeypatch.setattr(builtins, "__import__", _block_tomli_w)
+    with pytest.raises(ModuleNotFoundError, match=r"py-launch-blueprint\[config\]"):
+        set_config_value(tmp_path / "plbp_config.toml", "logging.level", "info")
 
 
 # -- XDG paths -----------------------------------------------------------
@@ -184,7 +217,7 @@ def test_invalid_value_warns_and_defaults(tmp_path, monkeypatch):
 
 
 def test_explicit_config_invalid_toml_raises(tmp_path, monkeypatch):
-    # --config naming an unparsable file is a loud user error (not ignored).
+    # Explicit config naming an unparsable file is a loud user error (not ignored).
     monkeypatch.delenv(TOKEN_ENV_VAR, raising=False)
     cfg_file = tmp_path / "plbp_config.toml"
     cfg_file.write_text('[output\ncolor = "always"\n')  # unclosed table
@@ -221,27 +254,12 @@ def test_set_config_value_restricts_permissions(tmp_path):
 
 
 def test_log_level_vocabularies_stay_in_sync():
-    # The settings Literal and LOG_LEVELS must agree; the click choices
-    # derive from LOG_LEVELS directly.
-    from typing import get_args
-
-    from py_launch_blueprint.core.logging import LOG_LEVELS
-    from py_launch_blueprint.core.settings import LoggingSettings
-
+    # The settings Literal and LOG_LEVELS must agree; adapters derive choices
+    # from LOG_LEVELS directly.
     literal = get_args(LoggingSettings.model_fields["level"].annotation)
     assert tuple(LOG_LEVELS) == literal
     file_literal = get_args(LoggingSettings.model_fields["file_level"].annotation)
     assert tuple(LOG_LEVELS) == file_literal
-
-
-def test_output_format_vocabularies_stay_in_sync():
-    from typing import get_args
-
-    from py_launch_blueprint.cli.output import OutputMode
-    from py_launch_blueprint.core.settings import OutputSettings
-
-    literal = get_args(OutputSettings.model_fields["format"].annotation)
-    assert tuple(m.value for m in OutputMode) == literal
 
 
 def test_write_leaves_no_temp_files(tmp_path):

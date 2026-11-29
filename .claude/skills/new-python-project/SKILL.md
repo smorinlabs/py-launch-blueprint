@@ -142,7 +142,7 @@ All remaining commands run from `<target-dir>`. Sync the committed lockfile
 and use its released `template-press==5.0.0` throughout this runbook:
 
 ```bash
-uv sync --locked --group dev --extra web
+uv sync --locked --group dev --extra cli --extra web
 uv run --locked python --version
 test "$(uv run --locked python -c 'from importlib.metadata import version; print(version("template-press"))')" = "5.0.0"
 ```
@@ -224,7 +224,7 @@ environment for the new package identity:
 
 ```bash
 just setup
-uv sync --locked --group dev --extra web
+uv sync --locked --group dev --extra cli --extra web
 ```
 
 Review `git status --short` and `git diff` against the preview. Stage the
@@ -235,11 +235,12 @@ unexpected changes before staging.
 git add -A
 git diff --cached --check
 just check
+just pack-check
 uv run --locked press verify --target .
 uv lock --check
 uv build
-uv run --locked <app_name> --help
-uv run --locked <app_name> --version
+uv run --locked --extra cli <app_name> --help
+uv run --locked --extra cli <app_name> --version
 ```
 
 Require every command to pass. `press verify` checks identity conformance in

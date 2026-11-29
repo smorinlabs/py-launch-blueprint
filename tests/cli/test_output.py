@@ -3,13 +3,23 @@
 import json
 
 from py_launch_blueprint.cli import output as output_mod
+from py_launch_blueprint.cli.exit_codes import ExitCode, exit_code_for_error
 from py_launch_blueprint.cli.output import (
     OutputMode,
     Renderer,
     _resolve_pager_command,
 )
-from py_launch_blueprint.core.errors import ExitCode
-from py_launch_blueprint.core.models import Project, ProjectList
+from py_launch_blueprint.cli.renderers import to_table_view
+from py_launch_blueprint.core import (
+    APIError,
+    AuthError,
+    ConfigError,
+    ConfigPath,
+    OutputSettings,
+    Project,
+    ProjectList,
+    PyError,
+)
 
 
 def _result():
@@ -264,3 +274,55 @@ def test_pager_argv_windows_strips_quotes_around_spaced_path(monkeypatch):
         r"C:\Program Files\less.exe",
         "-FRX",
     ]
+
+
+# -- CLI view adapters, exit-code mapping & vocabulary sync (ADR 0020) --------
+
+
+def test_project_list_table_view():
+    result = ProjectList(
+        projects=[
+            Project(id="1", name="Alpha", workspace="WS"),
+            Project(id="2", name="Beta", workspace=None),
+        ]
+    )
+    view = to_table_view(result)
+    assert view.columns == ["Name", "Workspace", "ID"]
+    assert view.rows[0] == ["Alpha", "WS", "1"]
+    assert view.rows[1] == ["Beta", "-", "2"]  # None workspace becomes "-"
+    assert view.title == "Projects (2)"
+
+
+def test_empty_project_list_has_note():
+    view = to_table_view(ProjectList(projects=[]))
+    assert view.human_note == "No projects found."
+
+
+def test_config_path_table_view():
+    view = to_table_view(ConfigPath(path="/home/u/.config/.env", exists=False))
+    assert view.rows == [["/home/u/.config/.env", "no"]]
+
+
+def test_unregistered_model_raises_type_error():
+    import pytest
+    from pydantic import BaseModel
+
+    class UnknownModel(BaseModel):
+        value: int = 1
+
+    with pytest.raises(TypeError, match="UnknownModel"):
+        to_table_view(UnknownModel())
+
+
+def test_output_format_vocabularies_stay_in_sync():
+    from typing import get_args
+
+    literal = get_args(OutputSettings.model_fields["format"].annotation)
+    assert tuple(m.value for m in OutputMode) == literal
+
+
+def test_exit_code_for_error_mapping():
+    assert exit_code_for_error(ConfigError("bad cfg")) is ExitCode.CONFIG
+    assert exit_code_for_error(AuthError("no auth")) is ExitCode.AUTH
+    assert exit_code_for_error(APIError("upstream")) is ExitCode.API
+    assert exit_code_for_error(PyError("generic")) is ExitCode.API

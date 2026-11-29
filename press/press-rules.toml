@@ -84,6 +84,8 @@ file = "tests/cli/__snapshots__/test_help_snapshots.ambr"
 command = [
   "uv",
   "run",
+  "--extra",
+  "cli",
   "pytest",
   "tests/cli/test_help_snapshots.py",
   "--snapshot-update",

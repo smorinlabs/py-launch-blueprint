@@ -20,75 +20,46 @@ Detailed version of the project structure:
 
 ```
 py-launch-blueprint/
-├── .github/                        # GitHub configuration files
-│   ├── ISSUE_TEMPLATE/             # Issue templates
-│   ├── PULL_REQUEST_TEMPLATE       # Pull request templates
-│   └── workflows/                  # GitHub Actions workflows
-├── docs/                           # Documentation files
-│   ├── source/                     # Sphinx source files
-│   │   ├── _static/                # Static assets (CSS, images)
-│   │   ├── _templates/             # Sphinx template overrides
-│   │   ├── about/                  # Project context and philosophy
-│   │   ├── tasks/                  # Step-by-step workflows
-│   │   ├── tools/                  # Technical tooling reference
-│   │   ├── tutorials/              # Guided learning paths
-│   │   ├── reference/              # Technical references
-│   │   └── contributing/           # Contribution guidelines
-│   └── build/                      # Built documentation files
-├── src/py_launch_blueprint/        # Source code for the project
-│   ├── __init__.py                 # Package initialization
-│   ├── cli/                        # Click CLI (thin presentation layer)
-│   ├── core/                       # Library: logic + Pydantic models
-│   └── web/                        # FastAPI web service (behind the `web` extra)
-├── tests/                          # Test files
-│   ├── __init__.py                 # Test package initialization
-│   ├── cli/                        # CLI tests
-│   └── core/                       # Library tests
+├── .github/                        # GitHub configuration files & Actions workflows
 ├── .flox/                          # Flox environment (optional toolchain provisioner; ADR 0005)
-│   └── env/manifest.toml           # Declares the 12-tool dev set for `flox activate`
-├── .gitignore                      # Git ignore file
-├── lefthook.yml                      # Git hooks configuration (lefthook)
-├── .python-version                 # Python version file
-├── .readthedocs.yaml               # Read the Docs configuration
-├── .vscode/                        # VS Code configuration files
-│   └── extensions.json             # Recommended extensions
-├── CLAUDE.md                       # CLAUDE documentation
-├── CODE_OF_CONDUCT.md              # Code of conduct
-├── CONTRIBUTING.md                 # Contributing guidelines
-├── docs/                           # Documentation files
-│   ├── cla_faq.md                  # CLA FAQ
-│   ├── cla/                        # CLA files
-│   │   ├── corporate_cla.md        # Corporate CLA
-│   │   └── individual_cla.md       # Individual CLA
-│   ├── Makefile                    # Makefile for building documentation
-│   ├── source/                     # Sphinx source files
-│   │   ├── _templates/             # Sphinx template overrides
-│   │   ├── about/                  # Project context and philosophy
-│   │   ├── tasks/                  # Step-by-step workflows
-│   │   ├── tools/                  # Technical tooling reference
-│   │   ├── tutorials/              # Guided learning paths
-│   │   ├── reference/              # Technical references
-│   │   └── contributing/           # Contribution guidelines
-│   └── build/                      # Built documentation files
-├── EXAMPLECLI.md                   # Example CLI documentation
-├── EXAMPLEWEB.md                   # Example web service documentation
-├── Justfile                        # Just task runner configuration
-├── Makefile                        # Makefile for building the project
-├── mise.toml                       # mise toolchain (optional provisioner; ADR 0005)
-├── PULL_REQUEST_TEMPLATE.md        # Pull request template
+├── docs/                           # Documentation files (ADRs, design specs, Sphinx source)
+│   └── source/                     # Sphinx source files
+│       ├── about/                  # Project context and design decisions
+│       ├── library/                # Python library quickstart, extras & autodoc reference
+│       ├── tasks/                  # Step-by-step workflows
+│       ├── tools/                  # Technical tooling reference
+│       ├── tutorials/              # Guided learning paths
+│       ├── web/                    # FastAPI web service documentation
+│       ├── reference/              # Technical references
+│       └── contributing/           # Contribution guidelines
+├── examples/                       # Runnable library examples (minimal & HTTP client)
+├── press/                          # template-press identity rules and reset stubs
+├── scripts/                        # Packaging, removability, API compat, release & setup helpers
 ├── src/py_launch_blueprint/        # Source code for the project
-│   ├── __init__.py                 # Package initialization
-│   ├── cli/                        # Click CLI (thin presentation layer)
-│   ├── core/                       # Library: logic + Pydantic models
-│   └── web/                        # FastAPI web service (behind the `web` extra)
-├── pyproject.toml                  # Project configuration file
-├── CONTRIBUTORS.md                 # Optional: created by contributor tooling
-├── README.md                       # Project overview and navigation
-├── SECURITY.md                     # Security policy
-└── tests/                          # Test files
-    ├── __init__.py                 # Test package initialization
-    ├── cli/                        # CLI tests
-    └── core/                       # Library tests
+│   ├── __init__.py                 # Public library facade (re-exports core + create_core)
+│   ├── composition.py              # Composition root (create_core, build_projects_service)
+│   ├── logging.py                  # Shared structlog pipeline (behind the `logging` extra)
+│   ├── py.typed                    # PEP 561 typing marker
+│   ├── core/                       # Pure library core (pydantic-only base dep, tach interface)
+│   ├── cli/                        # Click/Rich CLI adapter (behind the `cli` extra)
+│   └── web/                        # FastAPI web service adapter (behind the `web` extra)
+├── tests/                          # Test suite split by architectural layer
+│   ├── core/                       # Pure core library & port-contract tests
+│   ├── cli/                        # CLI tests + help snapshots
+│   ├── web/                        # Web API, OpenAPI snapshot & contract tests
+│   ├── logging/                    # Shared structlog pipeline tests
+│   ├── meta/                       # Boundary, public-API, workflow & hygiene meta-tests
+│   └── release/                    # Release automation tests (Bun)
+├── Dockerfile                      # Production container image for the web service
+├── EXAMPLECLI.md                   # Example CLI walkthrough
+├── EXAMPLEWEB.md                   # Example web service walkthrough
+├── Justfile                        # Just task runner configuration
+├── Makefile                        # Level 1 bootstrap (uv + just)
+├── lefthook.yml                    # Git hooks configuration (lefthook)
+├── mise.toml                       # mise toolchain (optional provisioner; ADR 0005)
+├── pyproject.toml                  # Package metadata, extras, Ruff, ty, import-linter
+├── tach.toml                       # Module boundaries, public interfaces & external deps
+└── README.md                       # Project overview and navigation
 ```
 
 ## Directory Descriptions

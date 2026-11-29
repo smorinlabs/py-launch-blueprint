@@ -29,7 +29,7 @@ FastAPI runs them in its threadpool.
 from fastapi import APIRouter
 from fastapi_pagination import Page, paginate
 
-from py_launch_blueprint.core.models import Project
+from py_launch_blueprint.core import Project
 from py_launch_blueprint.web.deps import ProjectsServiceDep
 
 router = APIRouter(prefix="/projects", tags=["projects"])

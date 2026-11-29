@@ -29,9 +29,13 @@ from typing import Annotated
 from fastapi import Depends, Request
 
 from py_launch_blueprint.composition import build_projects_service
-from py_launch_blueprint.core.config import TOKEN_ENV_VAR, Config, load_config
-from py_launch_blueprint.core.errors import AuthError
-from py_launch_blueprint.core.services.projects import ProjectsService
+from py_launch_blueprint.core import (
+    TOKEN_ENV_VAR,
+    AuthError,
+    Config,
+    ProjectsService,
+    load_config,
+)
 
 
 def get_config(request: Request) -> Config:

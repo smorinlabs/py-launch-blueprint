@@ -44,10 +44,13 @@ from fastapi.routing import APIRoute
 from fastapi_pagination import add_pagination
 from pydantic import BaseModel
 
-from py_launch_blueprint import __version__
-from py_launch_blueprint.core.config import load_config
-from py_launch_blueprint.core.diagnostics import DoctorReport, run_diagnostics
-from py_launch_blueprint.core.logging import get_logger
+from py_launch_blueprint.core import (
+    VERSION,
+    DoctorReport,
+    load_config,
+    run_diagnostics,
+)
+from py_launch_blueprint.logging import get_logger
 from py_launch_blueprint.web.deps import ConfigDep
 from py_launch_blueprint.web.idempotency import IdempotencyMiddleware
 from py_launch_blueprint.web.logging import configure_web_logging
@@ -84,7 +87,7 @@ def _operation_id(route: APIRoute) -> str:
 async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
     """Load config once for the app's lifetime (logging is set in create_app)."""
     app.state.config = load_config()
-    log.info("web_startup", version=__version__)
+    log.info("web_startup", version=VERSION)
     yield
     # Shutdown side of graceful termination (WEB-31): uvicorn stops accepting,
     # drains in-flight requests (--timeout-graceful-shutdown), then runs this.
@@ -109,7 +112,7 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
 
     app = FastAPI(
         title="py-launch-blueprint",
-        version=__version__,
+        version=VERSION,
         description=(
             "REST API over the same core library the CLI uses. Errors are "
             "RFC 9457 `application/problem+json`; business routes live under "
@@ -162,7 +165,7 @@ def create_app(settings: WebSettings | None = None) -> FastAPI:
         """Liveness + build info (the web analog of ``--version``)."""
         return Health(
             status="ok",
-            version=__version__,
+            version=VERSION,
             python=platform.python_version(),
         )
 

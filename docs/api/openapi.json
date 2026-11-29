@@ -229,7 +229,7 @@
           "checks"
         ],
         "title": "DoctorReport",
-        "description": "Aggregated diagnostics for `plbp doctor`."
+        "description": "Aggregated environment and configuration diagnostics."
       },
       "Health": {
         "properties": {

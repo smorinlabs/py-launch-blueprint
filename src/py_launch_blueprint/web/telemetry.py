@@ -31,8 +31,8 @@ import importlib
 from fastapi import FastAPI
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from py_launch_blueprint.core.logging import get_logger
-from py_launch_blueprint.core.paths import APP_NAME
+from py_launch_blueprint.core import APP_NAME
+from py_launch_blueprint.logging import get_logger
 
 log = get_logger(__name__)
 

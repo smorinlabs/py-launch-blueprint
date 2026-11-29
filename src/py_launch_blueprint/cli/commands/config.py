@@ -27,20 +27,21 @@ file — the token comes from ``--token`` or ``$PLBP_TOKEN`` only.
 import click
 
 from py_launch_blueprint.cli.context import AppContext
+from py_launch_blueprint.cli.exit_codes import ExitCode
 from py_launch_blueprint.cli.groups import SuggestingGroup
 from py_launch_blueprint.cli.options import confirm, global_options, mutation_options
-from py_launch_blueprint.core.config import (
-    get_default_config_path,
-    read_config_for_write,
-    write_config_data,
-)
-from py_launch_blueprint.core.errors import ConfigError, ExitCode
-from py_launch_blueprint.core.models import ConfigPath, ConfigValue
-from py_launch_blueprint.core.settings import (
+from py_launch_blueprint.core import (
+    ConfigError,
+    ConfigPath,
+    ConfigValue,
     allowed_values,
     coerce_value,
+    get_default_config_path,
     parse_key,
+    read_config_for_write,
+    update_config_values,
     writable_keys,
+    write_config_data,
 )
 
 #: Keys `config get` can resolve: every settable key plus the read-only token.
@@ -104,15 +105,7 @@ def config_init(app: AppContext, dry_run: bool, assume_yes: bool) -> None:
         app.renderer.render(ConfigPath(path=str(path), exists=path.exists()))
         return
 
-    data = read_config_for_write(path)  # ConfigError if existing+corrupt
-    for dotted, value in chosen.items():
-        section, name = parse_key(dotted)
-        table = data.get(section)
-        if not isinstance(table, dict):
-            table = {}
-        table[name] = coerce_value(section, name, value)
-        data[section] = table
-    write_config_data(path, data)
+    update_config_values(path, chosen)
     app.renderer.message(f"Wrote {path}")
     app.renderer.render(ConfigPath(path=str(path), exists=True))
 

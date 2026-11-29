@@ -128,8 +128,8 @@ setup:
     # Tools installed below land in these dirs; make them visible to the
     # rest of this run (the final check-deps) even on a fresh machine.
     export PATH="$HOME/.local/bin:$HOME/.bun/bin:${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
-    echo -e "{{BLUE}}[1/4] Syncing dev environment: uv sync --locked --group dev --extra web{{NC}}"
-    uv sync --locked --group dev --extra web
+    echo -e "{{BLUE}}[1/4] Syncing dev environment: uv sync --locked --group dev --extra cli --extra web{{NC}}"
+    uv sync --locked --group dev --extra cli --extra web
     # Generation removes template planning history; retain an empty scaffold.
     if [ -f PROJECTS.md ]; then
         mkdir -p projects
@@ -153,7 +153,7 @@ setup:
 # Install package in editable mode with dev dependencies
 [group('install'), group('quick start')]
 @install-dev: check-deps
-    uv sync --locked --group dev --extra web
+    uv sync --locked --group dev --extra cli --extra web
 
 # Install Taplo from upstream pre-built binary (much faster than `cargo install`,
 # which compiles from source — ~1s vs ~2min). Detects OS + arch and pulls the
@@ -238,12 +238,18 @@ alias ct := check-toml
 
 alias l := lint
 
+# Run type checker (core only, zero adapter extras)
+[group('dev')]
+@typecheck-core:
+    echo "Running isolated core type checker..."
+    uv run ty check {{py_package_path}}/core/
+
 # Run type checker
 [group('dev')]
 @typecheck:
     echo "Running type checker..."
     echo "  ty (ITM-026, per ADR-03)"
-    uv run --extra web ty check {{py_package_path}}/
+    uv run --extra cli --extra web ty check {{py_package_path}}/
 
 alias tc := typecheck
 
@@ -256,17 +262,23 @@ alias tc := typecheck
 
 alias li := lint-imports
 
-# Verify bounded-context boundaries (HEX-31; tach)
+# Verify bounded-context boundaries, interfaces & external deps (HEX-31; tach)
 [group('dev')]
 @tach:
     echo "Checking module boundaries..."
-    echo "  tach (HEX-31)"
+    echo "  tach check + check-external (HEX-31 / ADR 0020)"
     uv run tach check
+    uv run tach check-external
+
+# Run core library tests only (no CLI or web dependencies required)
+[group('test'), group('dev')]
+@test-core *options:
+    uv run pytest tests/core {{options}}
 
 # Run tests
 [group('test'), group('dev')]
 @test *options:
-    uv run --extra web pytest {{options}}
+    uv run --extra cli --extra web pytest {{options}}
 
 alias t := test
 
@@ -275,10 +287,25 @@ alias t := test
 @test-release:
     bash scripts/run-release-tests.sh
 
+# Build wheel + sdist, verify metadata, and smoke-test isolated base/cli/web installs
+[group('build'), group('test'), group('dev')]
+@pack-check *args:
+    uv run python scripts/pack_check.py {{args}}
+
+# Prove cli, web, or both can be deleted while core stays green (ADR 0020)
+[group('test'), group('dev')]
+@check-removable *targets:
+    bash scripts/check-removable.sh {{targets}}
+
+# Check public Python library API compatibility via griffe (ADR 0020)
+[group('dev')]
+@api-check *args:
+    uv run python scripts/check_api_compat.py {{args}}
+
 # Run tests with coverage and generate term-missing + HTML + XML reports
 [group('test'), group('dev')]
 @coverage:
-    uv run pytest --cov=py_launch_blueprint --cov-report=term-missing --cov-report=html --cov-report=xml
+    uv run --extra cli --extra web pytest --cov=py_launch_blueprint --cov-report=term-missing --cov-report=html --cov-report=xml
     echo "Coverage report at htmlcov/index.html"
 
 # Open the local HTML coverage report (macOS: open / Linux: xdg-open)
@@ -297,7 +324,7 @@ alias ca := check
 # Run package command.
 [group('run'), group('quick start')]
 @run cmd=app_name *args=args:
-    uvx --with-editable . {{cmd}} {{args}}
+    uvx --with-editable ".[cli]" {{cmd}} {{args}}
 
 # Run the FastAPI dev server (web extra) with auto-reload. Dev defaults to
 # pretty console logs (prod default is JSON; WEB-12) — export

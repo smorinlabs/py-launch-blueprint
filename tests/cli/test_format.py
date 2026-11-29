@@ -1,9 +1,10 @@
-"""Tests for the human-display helpers in ``core/format.py`` (REC-06)."""
+"""Tests for the CLI human-display helpers and table view adapters."""
 
 from datetime import UTC, datetime, timedelta
 
-from py_launch_blueprint.core.format import relative_time, rich_link
-from py_launch_blueprint.core.models import ConfigPath
+from py_launch_blueprint.cli.format import relative_time, rich_link
+from py_launch_blueprint.cli.renderers import to_table_view
+from py_launch_blueprint.core import ConfigPath
 
 NOW = datetime(2026, 6, 12, 12, 0, 0, tzinfo=UTC)
 
@@ -41,19 +42,23 @@ def test_rich_link_markup():
 
 def test_config_path_rich_row_hyperlinks_absolute_path(tmp_path):
     target = tmp_path / "cfg.toml"
-    rows = ConfigPath(path=str(target), exists=True).table_rows_rich()
+    rows = to_table_view(
+        ConfigPath(path=str(target), exists=True)
+    ).effective_rich_rows()
     assert rows[0][0] == f"[link={target.as_uri()}]{target}[/link]"
     assert rows[0][1] == "yes"
 
 
 def test_config_path_rich_row_falls_back_for_relative_path():
-    rows = ConfigPath(path="rel.toml", exists=False).table_rows_rich()
+    rows = to_table_view(
+        ConfigPath(path="rel.toml", exists=False)
+    ).effective_rich_rows()
     assert rows == [["rel.toml", "no"]]
 
 
 def test_plain_rows_never_carry_markup(tmp_path):
-    result = ConfigPath(path=str(tmp_path / "cfg.toml"), exists=True)
-    assert "[link=" not in result.table_rows()[0][0]
+    view = to_table_view(ConfigPath(path=str(tmp_path / "cfg.toml"), exists=True))
+    assert "[link=" not in view.rows[0][0]
 
 
 def test_rich_link_escapes_markup_in_text():

@@ -17,6 +17,7 @@ name is defined in `pyproject.toml` under `[project.scripts]`.
 maxdepth: 3
 ---
 about/index
+library/index
 tasks/index
 tools/index
 tutorials/index

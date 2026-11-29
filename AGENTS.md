@@ -21,7 +21,7 @@ make bootstrap   # Level 1 — base toolchain (just + uv); bare machines only
 just setup       # Level 2 — everything else (run every fresh clone/container/session)
 ```
 
-`just setup` syncs the dev env (`uv sync --locked --group dev --extra web`), wires
+`just setup` syncs the dev env (`uv sync --locked --group dev --extra cli --extra web`), wires
 lefthook git hooks, and installs the hook toolchain (bun + `bun install`,
 gitleaks, actionlint, shellcheck, taplo, yamlfmt). It starts by running the Makefile's `make check`
 gate and fails with a pointer to `make bootstrap` if the base toolchain is
@@ -35,14 +35,19 @@ clones, containers, and remote agent sessions start without it — run
 
 | Task | Command |
 |---|---|
-| Sync dev env | `uv sync --locked --group dev --extra web` (PEP 735 — not `pip install '.[dev]'`) |
+| Sync dev env | `uv sync --locked --group dev --extra cli --extra web` (PEP 735 — not `pip install '.[dev]'`) |
 | All checks | `just check` |
-| Run tests | `pytest` (default excludes `slow`/`live` markers per ITM-046; full: `pytest -m ""`; parallel: add `-n auto`) |
+| Run core tests (base only) | `just test-core` (zero CLI/web extras required) |
+| Run tests | `just test` (`uv run --extra cli --extra web pytest`; default excludes `slow`/`live` markers per ITM-046; full: `pytest -m ""`; parallel: add `-n auto`) |
 | Run one test | `pytest tests/test_file.py::test_name` |
 | Lint | `uv run ruff check .` |
 | Format | `just format` or `uv run ruff format src/py_launch_blueprint/` |
 | Format check | `uv run ruff format --check .` |
-| Typecheck | `uv run --extra web ty check src/py_launch_blueprint/` (ITM-026 / ADR-03; `--extra web` so web/ imports resolve) |
+| Typecheck (core only / full) | `just typecheck-core` / `uv run --extra cli --extra web ty check src/py_launch_blueprint/` (ITM-026 / ADR-03) |
+| Boundary checks | `just lint-imports` + `just tach` (`tach check` + `tach check-external`) |
+| Packaging & consumer smoke | `just pack-check` (wheel/sdist metadata + isolated base/CLI/web venv smoke) |
+| Literal adapter removability | `just check-removable cli`, `web`, or `cli web` (ADR 0020) |
+| Public API compatibility | `just api-check` (`griffe check`, ADR 0020) |
 | Dependency CVE audit | `just audit` (WL-014; same pipeline as the weekly CI workflow) |
 | Web tests / dev server | `just test-web` / `just serve` (FastAPI, `web` extra) |
 | Secret scan | `scripts/check-gitleaks.sh --staged` or `--range` |
