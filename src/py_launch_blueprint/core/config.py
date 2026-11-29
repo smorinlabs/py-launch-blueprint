@@ -41,7 +41,7 @@ import tomllib
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 from py_launch_blueprint.core import paths
 from py_launch_blueprint.core.errors import ConfigError
@@ -222,7 +222,14 @@ def read_config_for_write(config_path: Path) -> dict[str, Any]:
         ) from exc
 
 
-def _import_tomli_w() -> Any:  # noqa: ANN401 - dynamic optional dependency
+class _TomlWriter(Protocol):
+    """Minimal typing contract for the optional ``tomli_w`` serializer."""
+
+    def dumps(self, obj: Mapping[str, Any], /) -> str:
+        """Serialize a TOML document mapping to a UTF-8 string."""
+
+
+def _import_tomli_w() -> _TomlWriter:
     try:
         import tomli_w
     except ModuleNotFoundError as exc:

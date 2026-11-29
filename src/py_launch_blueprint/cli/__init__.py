@@ -24,9 +24,11 @@ Ships behind the ``cli`` extra (``pip install 'py-launch-blueprint[cli]'`` /
 """
 
 import sys
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    import click
+
     from py_launch_blueprint.cli.main import cli as cli
 
 _CLI_EXTRA_TOP_LEVEL_MODULES = frozenset(
@@ -40,7 +42,7 @@ _CLI_EXTRA_ERROR = (
 __all__ = ["cli", "main"]
 
 
-def _load_cli() -> Any:  # noqa: ANN401 - click.Group when [cli] extra is installed
+def _load_cli() -> "click.Group":
     try:
         from py_launch_blueprint.cli.main import cli as click_cli
     except ModuleNotFoundError as exc:
@@ -62,7 +64,7 @@ def main() -> None:
     click_cli()
 
 
-def __getattr__(name: str) -> Any:  # noqa: ANN401 - lazy module attribute protocol
+def __getattr__(name: str) -> "click.Group":
     if name == "cli":
         return _load_cli()
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
