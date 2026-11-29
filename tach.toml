@@ -11,12 +11,15 @@ unused_ignore_directives = "error"
 require_ignore_directive_reasons = "error"
 
 [external]
-# tach check-external reads [project].dependencies only (not optional-dependencies).
+# tach check-external reads [project].dependencies only (not optional-dependencies)
+# and skips entries listed here before checking per-module `depends_on_external`.
 # Every entry below is a declared [project.optional-dependencies] import (plus
-# `starlette`, provided by `fastapi` in the `web` extra). Per-module enforcement
-# lives in each module's `depends_on_external` below, and
-# tests/meta/test_library_boundaries.py asserts this list stays synced with
-# pyproject.toml optional-dependencies.
+# `starlette`, provided by `fastapi` in the `web` extra). `tach check-external`
+# rejects undeclared third-party packages globally, while
+# tests/meta/test_library_boundaries.py enforces both:
+#   1. this exclude list stays synced with pyproject.toml optional-dependencies, and
+#   2. every module under src/ only imports packages in its `depends_on_external`
+#      allow-list below (including optional-extra packages excluded from Tach).
 exclude = [
   "click",
   "fastapi",
@@ -80,6 +83,7 @@ depends_on = [
 depends_on_external = [
   "fastapi",
   "fastapi_pagination",
+  "opentelemetry",
   "prometheus_fastapi_instrumentator",
   "pydantic",
   "pydantic_settings",

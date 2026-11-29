@@ -99,14 +99,22 @@ and `just check-removable cli web`.
       Delete `src/<package_name>/cli/`, `tests/cli/`, and `EXAMPLECLI.md`;
       remove `[project.scripts]` and the `cli` extra from `pyproject.toml`;
       remove the `cli` module entry from `tach.toml` and `[tool.importlinter]`;
-      drop `--extra cli` from `Justfile`, `lefthook.yml`, and CI.
+      drop `--extra cli` from `Justfile`, `lefthook.yml`, and CI; and update
+      `tests/meta/test_library_boundaries.py` to remove `cli` from the expected
+      extras and CLI subset assertions in
+      `test_pyproject_base_dependencies_and_extras_invariants` and delete the
+      `test_negative_probe_*cli*` probes.
 - [ ] **Drop the `web` adapter (library-only or library + CLI repo):**
       Delete `src/<package_name>/web/`, `tests/web/`, `EXAMPLEWEB.md`,
       `Dockerfile`, `scripts/export_openapi.py`, `docs/api/openapi.json`,
       `.github/workflows/api-contract.yml`, and
       `.github/workflows/publish-container.yml`; remove the `web`/`otel` extras
       from `pyproject.toml` and `web` entries from `tach.toml`,
-      `[tool.importlinter]`, `Justfile`, `lefthook.yml`, and CI.
+      `[tool.importlinter]`, `Justfile`, `lefthook.yml`, and CI; and update
+      `tests/meta/test_library_boundaries.py` to remove `web` and `otel` from
+      the expected extras and web subset assertions in
+      `test_pyproject_base_dependencies_and_extras_invariants` and delete
+      `test_web_init_guard_reports_missing_extra`.
 - [ ] **Split into a `uv` workspace monorepo later:**
       Because `cli/` and `web/` import solely from `<package_name>.core`,
       `<package_name>.composition`, and `<package_name>.logging` (enforced by

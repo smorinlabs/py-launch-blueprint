@@ -59,7 +59,7 @@ jobs:
         run: |
           uv sync --locked --group dev
           uv run --no-sync python scripts/pack_check.py
-          uv run --no-sync python scripts/check_api_compat.py --format github --allow-declared-breaking
+          uv run --no-sync python scripts/check_api_compat.py --exclude-head --format github --allow-declared-breaking
 
       - name: Build sdist + wheel
         run: uv build

@@ -228,6 +228,60 @@ def test_tach_external_exclude_traces_to_declared_optional_extras():
         )
 
 
+def _file_to_module_path(src_dir: Path, py_file: Path) -> str:
+    rel = py_file.relative_to(src_dir).with_suffix("")
+    parts = list(rel.parts)
+    if parts[-1] == "__init__":
+        parts.pop()
+    return ".".join(parts)
+
+
+def _check_tach_module_external_deps(repo_root: Path) -> list[str]:
+    """Enforce every ``[[modules]].depends_on_external`` allow-list in ``tach.toml``.
+
+    Tach 0.35.x short-circuits entries in ``[external].exclude`` before checking
+    per-module ``depends_on_external``. This AST scan closes that gap across
+    every module under ``src/`` so optional-extra imports (e.g. ``requests``)
+    are still restricted to the specific modules that declare them.
+    """
+    src_dir = repo_root / "src"
+    pkg_root = src_dir / "py_launch_blueprint"
+    tach = tomllib.loads((repo_root / "tach.toml").read_text(encoding="utf-8"))
+    modules = {
+        m["path"]: set(m.get("depends_on_external", []))
+        for m in tach.get("modules", [])
+    }
+
+    violations: list[str] = []
+    for py_file in sorted(pkg_root.rglob("*.py")):
+        mod_path = _file_to_module_path(src_dir, py_file)
+        matches = [m for m in modules if mod_path == m or mod_path.startswith(f"{m}.")]
+        if not matches:
+            violations.append(
+                f"{py_file.relative_to(repo_root)}: not covered by any tach.toml module"
+            )
+            continue
+        owner = max(matches, key=len)
+        allowed = modules[owner]
+        tree = ast.parse(py_file.read_text(encoding="utf-8"), filename=str(py_file))
+        for imported, lineno in _iter_imported_roots(tree):
+            top = imported.split(".")[0]
+            if top == "py_launch_blueprint" or top in STDLIB:
+                continue
+            if top not in allowed:
+                violations.append(
+                    f"{py_file.relative_to(repo_root)}:{lineno} ({owner}) "
+                    f"imports disallowed external package {top!r} "
+                    f"(allowed: {sorted(allowed)})"
+                )
+    return violations
+
+
+def test_all_modules_respect_tach_depends_on_external():
+    violations = _check_tach_module_external_deps(ROOT)
+    assert violations == [], "\n".join(violations)
+
+
 # -- 4. Negative-probe boundary tests (proves linters actually fail) ----------
 
 
@@ -343,26 +397,162 @@ def test_negative_probe_core_importing_cli_blocked(tmp_path):
     assert tach.returncode != 0
 
 
+def test_negative_probe_composition_importing_requests_blocked(tmp_path):
+    repo = _copy_for_probe(tmp_path)
+    # Baseline copy is clean: HTTP adapter may import requests, composition may not.
+    assert _check_tach_module_external_deps(repo) == []
+
+    comp = repo / "src" / "py_launch_blueprint" / "composition.py"
+    comp.write_text(
+        comp.read_text(encoding="utf-8") + "\nimport requests  # noqa: F401\n",
+        encoding="utf-8",
+    )
+
+    violations = _check_tach_module_external_deps(repo)
+    assert len(violations) == 1
+    assert "composition.py" in violations[0]
+    assert "'requests'" in violations[0]
+
+
 # -- 5. check_api_compat.py baseline & skip behavior --------------------------
 
 
-def test_check_api_compat_skips_cleanly_when_no_baseline_tag(tmp_path):
-    # Initialize an untagged copy of the repo (like a freshly stamped press child).
-    repo = _copy_for_probe(tmp_path)
-    shutil.copy2(ROOT / "scripts" / "check_api_compat.py", repo / "check_api_compat.py")
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)  # noqa: S607
-
+def _load_check_api_compat():
     spec = importlib.util.spec_from_file_location(
         "check_api_compat_test", ROOT / "scripts" / "check_api_compat.py"
     )
     assert spec is not None and spec.loader is not None
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
+    return mod
+
+
+def _init_git_repo(repo: Path) -> None:
+    git = shutil.which("git")
+    assert git is not None
+    for args in (
+        ["init", "-q", "-b", "main"],
+        ["config", "user.email", "test@example.com"],
+        ["config", "user.name", "Test User"],
+    ):
+        subprocess.run([git, *args], cwd=repo, check=True)  # noqa: S603
+
+
+def _git_commit_all(repo: Path, message: str) -> None:
+    git = shutil.which("git")
+    assert git is not None
+    subprocess.run([git, "add", "-A"], cwd=repo, check=True)  # noqa: S603
+    subprocess.run(  # noqa: S603
+        [git, "commit", "-q", "-m", message], cwd=repo, check=True
+    )
+
+
+def test_check_api_compat_skips_cleanly_when_no_baseline_tag(tmp_path):
+    # Initialize an untagged copy of the repo (like a freshly stamped press child).
+    repo = _copy_for_probe(tmp_path)
+    _init_git_repo(repo)
+    mod = _load_check_api_compat()
 
     assert mod.find_baseline_tag("py_launch_blueprint", root=repo) is None
     assert mod.BREAKING_COMMIT_RE.search("feat!: drop CLIResult from core")
     assert mod.BREAKING_COMMIT_RE.search("feat: x\n\nBREAKING CHANGE: removed")
     assert not mod.BREAKING_COMMIT_RE.search("feat: add create_core helper")
+
+
+def test_check_api_compat_ignores_divergent_tags_and_excludes_head(tmp_path):
+    git = shutil.which("git")
+    assert git is not None
+    mod = _load_check_api_compat()
+
+    repo = tmp_path / "demo_repo"
+    pkg_dir = repo / "src" / "demo_pkg"
+    (pkg_dir / "core").mkdir(parents=True)
+    (pkg_dir / "__init__.py").write_text(
+        '__all__ = ["hello"]\ndef hello() -> str:\n    return "hi"\n',
+        encoding="utf-8",
+    )
+    (pkg_dir / "core" / "__init__.py").write_text("", encoding="utf-8")
+    (pkg_dir / "core" / "_version.py").write_text(
+        'VERSION = "5.0.0"\n', encoding="utf-8"
+    )
+
+    _init_git_repo(repo)
+    _git_commit_all(repo, "feat: initial library-first layout")
+    subprocess.run([git, "tag", "v5.0.0"], cwd=repo, check=True)  # noqa: S603
+
+    # Create a divergent branch with a higher-versioned tag v6.0.0.
+    subprocess.run([git, "checkout", "-q", "-b", "other"], cwd=repo, check=True)  # noqa: S603
+    (pkg_dir / "core" / "_version.py").write_text(
+        'VERSION = "6.0.0"\n', encoding="utf-8"
+    )
+    _git_commit_all(repo, "feat: divergent release")
+    subprocess.run([git, "tag", "v6.0.0"], cwd=repo, check=True)  # noqa: S603
+
+    # Return to main, make a new commit, and tag HEAD as v5.1.0.
+    subprocess.run([git, "checkout", "-q", "main"], cwd=repo, check=True)  # noqa: S603
+    (pkg_dir / "core" / "_version.py").write_text(
+        'VERSION = "5.1.0"\n', encoding="utf-8"
+    )
+    _git_commit_all(repo, "feat: minor bump on main")
+    subprocess.run([git, "tag", "v5.1.0"], cwd=repo, check=True)  # noqa: S603
+
+    # Divergent v6.0.0 must never be picked; exclude_head skips v5.1.0 on HEAD.
+    assert mod.find_baseline_tag("demo_pkg", root=repo) == "v5.1.0"
+    assert mod.find_baseline_tag("demo_pkg", root=repo, exclude_head=True) == "v5.0.0"
+
+
+def test_check_api_compat_never_waives_execution_errors(tmp_path):
+    git = shutil.which("git")
+    assert git is not None
+    mod = _load_check_api_compat()
+
+    repo = tmp_path / "waiver_repo"
+    pkg_dir = repo / "src" / "demo_pkg"
+    (pkg_dir / "core").mkdir(parents=True)
+    (pkg_dir / "__init__.py").write_text(
+        '__all__ = ["keep", "drop_me"]\n'
+        "def keep() -> int:\n    return 1\n"
+        "def drop_me() -> int:\n    return 2\n",
+        encoding="utf-8",
+    )
+    (pkg_dir / "core" / "__init__.py").write_text("", encoding="utf-8")
+    (pkg_dir / "core" / "_version.py").write_text(
+        'VERSION = "1.0.0"\n', encoding="utf-8"
+    )
+
+    _init_git_repo(repo)
+    _git_commit_all(repo, "feat: v1.0.0")
+    subprocess.run([git, "tag", "v1.0.0"], cwd=repo, check=True)  # noqa: S603
+
+    # Introduce a declared breaking change by removing drop_me.
+    (pkg_dir / "__init__.py").write_text(
+        '__all__ = ["keep"]\ndef keep() -> int:\n    return 1\n',
+        encoding="utf-8",
+    )
+    _git_commit_all(repo, "feat!: remove drop_me")
+
+    # Without waiver -> exit 1 (breaking change).
+    assert mod.check_api_compat("demo_pkg", root=repo, against="v1.0.0") == 1
+    # With waiver + declared feat!: commit -> exit 0.
+    assert (
+        mod.check_api_compat(
+            "demo_pkg",
+            root=repo,
+            against="v1.0.0",
+            allow_declared_breaking=True,
+        )
+        == 0
+    )
+    # Tool / Git worktree execution failure (invalid ref) -> exit 2, NEVER waived.
+    assert (
+        mod.check_api_compat(
+            "demo_pkg",
+            root=repo,
+            against="nonexistent-ref",
+            allow_declared_breaking=True,
+        )
+        == 2
+    )
 
 
 @pytest.mark.parametrize(
