@@ -32,10 +32,21 @@ degrading into an empty-id ``Project`` or an empty list that reads to the user
 as "no projects found".
 """
 
+import logging
 from collections.abc import Mapping
 from typing import Annotated, Literal, overload
 
-import requests
+try:
+    import requests
+except ModuleNotFoundError as exc:
+    if exc.name and exc.name.split(".")[0] == "requests":
+        raise ModuleNotFoundError(
+            "the HTTP projects adapter requires the 'http' extra: "
+            "pip install 'py-launch-blueprint[http]' "
+            "(or 'py-launch-blueprint[cli]' / 'py-launch-blueprint[web]')"
+        ) from exc
+    raise
+
 from pydantic import (
     AliasChoices,
     BaseModel,
@@ -46,10 +57,11 @@ from pydantic import (
 )
 
 from py_launch_blueprint.core.errors import APIError
-from py_launch_blueprint.core.logging import get_logger
 from py_launch_blueprint.core.models import Project
 
-log = get_logger(__name__)
+__all__ = ["DEFAULT_TIMEOUT", "PyApiProjectsRepository"]
+
+log = logging.getLogger(__name__)
 
 DEFAULT_TIMEOUT = 30  # seconds
 
@@ -180,7 +192,7 @@ class PyApiProjectsRepository:
         for a by-id lookup.
         """
         url = f"{self.BASE_URL}/{path.lstrip('/')}"
-        log.debug("api_request", method=method, path=path)
+        log.debug("api_request", extra={"method": method, "path": path})
         try:
             response = self.session.request(
                 method, url, timeout=self.timeout, params=params
@@ -197,14 +209,14 @@ class PyApiProjectsRepository:
             payload = response.json()
         except requests.exceptions.RequestException as exc:
             message = self._extract_error(exc)
-            log.warning("api_request_failed", path=path, error=message)
+            log.warning("api_request_failed", extra={"path": path, "error": message})
             raise APIError(f"API request failed: {message}") from exc
 
         try:
             return response_model.model_validate(payload)
         except ValidationError as exc:
             detail = self._describe_validation_error(exc)
-            log.warning("api_response_invalid", path=path, error=detail)
+            log.warning("api_response_invalid", extra={"path": path, "error": detail})
             raise APIError(f"unexpected API response from {path}: {detail}") from exc
 
     @staticmethod

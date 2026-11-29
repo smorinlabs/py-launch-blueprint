@@ -17,20 +17,21 @@
 # IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 # CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-"""Human-display string helpers for the *text* renderer (pure functions).
+"""Human-display string helpers for the CLI *text* renderer.
 
-These live in ``core`` because result models use them in their rich-row
-variants (``table_rows_rich``) — they format strings, never print. The
-contract per output mode:
+Owned by ``cli`` (ADR 0020) so ``core`` has zero Rich or terminal-markup
+dependencies. Contract per output mode:
 
 * **text** (terminal) — relative times and OSC-8 hyperlinks are welcome.
 * **json** — never: timestamps stay ISO-8601 UTC, URLs stay raw fields.
-* **markdown** — plain ``table_rows()``; use Markdown's own link syntax.
+* **markdown** — plain table rows; use Markdown's own link syntax.
 """
 
 from datetime import UTC, datetime
 
 from rich.markup import escape
+
+__all__ = ["relative_time", "rich_link"]
 
 #: (seconds per unit, singular name) — largest first. Months/years use the
 #: coarse 30/365-day buckets appropriate for "about how long ago" display.

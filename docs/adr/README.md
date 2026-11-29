@@ -28,7 +28,7 @@ Start from [`template.md`](template.md).
 | [0007](0007-did-you-mean-stdlib-difflib.md) | Did-you-mean suggestions via stdlib difflib | Accepted |
 | [0008](0008-pager-for-long-text-output.md) | Long text output pages through the user's pager | Accepted |
 | [0009](0009-config-init-and-first-run-hint.md) | Guided `config init` plus a marker-backed one-time first-run hint | Accepted |
-| [0010](0010-rich-row-variant-on-result-models.md) | Terminal niceties via a rich-only row variant on result models | Accepted |
+| [0010](0010-rich-row-variant-on-result-models.md) | Terminal niceties via a rich-only row variant on result models | Superseded by 0020 |
 | [0011](0011-windows-native-paths-xdg-overrides.md) | Windows-native default directories; XDG overrides win everywhere | Accepted |
 | [0012](0012-doctor-bundle-redact-at-collection.md) | `doctor --bundle` redacts at collection time, excludes log contents | Accepted |
 | [0013](0013-web-service-best-practices.md) | Web service: baked-in REST best practices behind the `web` extra | Accepted |
@@ -38,6 +38,7 @@ Start from [`template.md`](template.md).
 | [0017](0017-hexagonal-core-and-boundary-enforcement.md) | Hexagonal core with mechanical boundary enforcement | Accepted |
 | [0018](0018-hook-ci-parity-and-boundary-gate.md) | Hook ↔ CI parity: gate architectural boundaries in CI, mirror slow checks at pre-push | Accepted |
 | [0019](0019-testing-strategy-and-tooling.md) | Testing strategy & tooling — parallel/timeout/randomized runs, branch coverage, property + port-contract tests, weekly canary | Accepted |
+| [0020](0020-library-first-core-isolation-and-extras.md) | Library-first core isolation, minimal base dependencies, and split-ready enforcement | Accepted |
 
 ## Note on historical decisions
 

@@ -70,7 +70,18 @@ def test_committed_blueprint_generates_a_usable_project(tmp_path):
     executables = {name: shutil.which(name) for name in ("git", "uv", "just")}
     assert all(executables.values()), executables
     git, uv, just = (executables[name] for name in executables)
-    press = (uv, "run", "--locked", "--extra", "web", "--project", str(ROOT), "press")
+    press = (
+        uv,
+        "run",
+        "--locked",
+        "--extra",
+        "cli",
+        "--extra",
+        "web",
+        "--project",
+        str(ROOT),
+        "press",
+    )
     target = tmp_path / IDENTITY["repo_name"]
     target.mkdir()
     source_commit = _run(ROOT, git, "rev-parse", "HEAD").strip()
@@ -292,6 +303,8 @@ runRelease({github, logger: quiet}).then(result => console.log(JSON.stringify(re
         "--group",
         "docs",
         "--extra",
+        "cli",
+        "--extra",
         "web",
         "sphinx-build",
         "-W",
@@ -309,12 +322,18 @@ runRelease({github, logger: quiet}).then(result => console.log(JSON.stringify(re
     assert "Application setup" in tutorial
     assert "Set up the development environment" in tutorial
     assert "end-to-end setup of a new project" not in tutorial
+    _run(target, just, "pack-check")
+    _run(target, just, "api-check")
     _run(target, uv, "build")
     assert list((target / "dist").glob("harbor_sample-0.1.0-*.whl"))
     assert list((target / "dist").glob("harbor_sample-0.1.0.tar.gz"))
-    help_output = _run(target, uv, "run", "--locked", "harborctl", "--help")
+    help_output = _run(
+        target, uv, "run", "--locked", "--extra", "cli", "harborctl", "--help"
+    )
     assert "harborctl" in help_output
-    assert "0.1.0" in _run(target, uv, "run", "--locked", "harborctl", "--version")
+    assert "0.1.0" in _run(
+        target, uv, "run", "--locked", "--extra", "cli", "harborctl", "--version"
+    )
 
     # Exercise the installed web entry point over a real loopback HTTP socket.
     with socket.socket() as listener:

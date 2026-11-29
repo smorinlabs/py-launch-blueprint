@@ -37,11 +37,12 @@ from pathlib import Path
 from typing import assert_never
 
 import click
+from pydantic import BaseModel
 from rich.console import Console
 from rich.table import Table
 
-from py_launch_blueprint.core.errors import ExitCode
-from py_launch_blueprint.core.models import CLIResult
+from py_launch_blueprint.cli.exit_codes import ExitCode
+from py_launch_blueprint.cli.renderers import to_table_view
 
 
 class OutputMode(StrEnum):
@@ -148,7 +149,7 @@ class Renderer:
 
     # -- results (stdout, or --output-file) --------------------------------
 
-    def render(self, result: CLIResult) -> None:
+    def render(self, result: BaseModel) -> None:
         """Write a command result in the active mode (stdout or the file)."""
         if self.output_file:
             self._render_to_file(result)
@@ -166,7 +167,7 @@ class Renderer:
             case _:  # pragma: no cover — unreachable while the match is exhaustive
                 assert_never(self.mode)
 
-    def _render_text_paged(self, result: CLIResult) -> None:
+    def _render_text_paged(self, result: BaseModel) -> None:
         """Text mode: pipe through the user's pager when output won't fit.
 
         Paging happens only when results go to an interactive terminal —
@@ -199,7 +200,7 @@ class Renderer:
             self.out.file.write(text)
             self.out.file.flush()
 
-    def _render_to_file(self, result: CLIResult) -> None:
+    def _render_to_file(self, result: BaseModel) -> None:
         """R4: --output-file changes the destination, never the format."""
         if self.output_file is None:  # pragma: no cover — guarded by render()
             return
@@ -221,36 +222,33 @@ class Renderer:
                 case _:  # pragma: no cover — unreachable while the match is exhaustive
                     assert_never(self.mode)
 
-    def _render_text(self, result: CLIResult, console: Console) -> None:
-        columns = result.table_columns()
-        if not columns or not result.table_rows():
-            note = result.human_note()
-            if note:
-                console.print(note)
+    def _render_text(self, result: BaseModel, console: Console) -> None:
+        view = to_table_view(result)
+        if not view.columns or not view.rows:
+            if view.human_note:
+                console.print(view.human_note)
             return
-        title = result.table_title()
-        table = Table(title=title, show_header=True, header_style="bold cyan")
-        for column in columns:
+        table = Table(title=view.title, show_header=True, header_style="bold cyan")
+        for column in view.columns:
             table.add_column(column)
         # Rich rows may carry markup (hyperlinks, relative times); rich strips
         # the styling itself for non-terminal destinations (pipes, files).
-        for row in result.table_rows_rich():
+        for row in view.effective_rich_rows():
             table.add_row(*row)
         console.print(table)
 
     @staticmethod
-    def _to_markdown(result: CLIResult) -> str:
-        columns = result.table_columns()
-        if not columns or not result.table_rows():
-            return result.human_note() or ""
+    def _to_markdown(result: BaseModel) -> str:
+        view = to_table_view(result)
+        if not view.columns or not view.rows:
+            return view.human_note or ""
         lines: list[str] = []
-        title = result.table_title()
-        if title:
-            lines.append(f"## {title}")
+        if view.title:
+            lines.append(f"## {view.title}")
             lines.append("")
-        lines.append("| " + " | ".join(columns) + " |")
-        lines.append("| " + " | ".join("---" for _ in columns) + " |")
-        for row in result.table_rows():
+        lines.append("| " + " | ".join(view.columns) + " |")
+        lines.append("| " + " | ".join("---" for _ in view.columns) + " |")
+        for row in view.rows:
             cells = [cell.replace("|", "\\|") for cell in row]
             lines.append("| " + " | ".join(cells) + " |")
         return "\n".join(lines)

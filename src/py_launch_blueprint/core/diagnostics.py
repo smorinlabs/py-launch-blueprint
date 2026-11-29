@@ -17,19 +17,19 @@
 # IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 # CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-"""Environment/setup diagnostics for `plbp doctor`.
+"""Environment and configuration diagnostics.
 
 Pure logic: takes a resolved :class:`Config` and inspects the runtime, never
-printing. The CLI renders the returned :class:`DoctorReport` (or, for
-``doctor --bundle``, the :class:`DiagnosticsBundle` built here).
+printing. Adapters render the returned :class:`DoctorReport` or
+:class:`DiagnosticsBundle`.
 """
 
 import os
 import platform
 import sys
 
-from py_launch_blueprint import __version__
 from py_launch_blueprint.core import paths
+from py_launch_blueprint.core._version import VERSION
 from py_launch_blueprint.core.config import TOKEN_ENV_VAR, Config
 from py_launch_blueprint.core.models import (
     DiagnosticsBundle,
@@ -37,7 +37,9 @@ from py_launch_blueprint.core.models import (
     DoctorReport,
 )
 
-MIN_PYTHON = (3, 12)
+__all__ = ["MIN_PYTHON", "build_bundle", "run_diagnostics"]
+
+MIN_PYTHON = (3, 13)
 
 #: Env-var name fragments whose values are redacted from bundles. Broad on
 #: purpose: a bundle is built to be pasted into a public issue.
@@ -83,7 +85,7 @@ def run_diagnostics(config: Config) -> DoctorReport:
                 name="token",
                 status="warn",
                 detail=(
-                    f"not set (supply via --token or ${TOKEN_ENV_VAR}; "
+                    f"not set (set ${TOKEN_ENV_VAR} or pass a token explicitly; "
                     "never stored in config)"
                 ),
             )
@@ -105,9 +107,12 @@ def _redacted_app_env() -> dict[str, str]:
 
 
 def build_bundle(
-    config: Config, report: DoctorReport | None = None
+    config: Config,
+    report: DoctorReport | None = None,
+    *,
+    version: str | None = None,
 ) -> DiagnosticsBundle:
-    """Collect the redacted diagnostics bundle for ``doctor --bundle``.
+    """Collect a redacted diagnostics snapshot for issue reports.
 
     Secrets never enter the model: the token appears only as presence +
     source, and secret-shaped env values are replaced at collection time.
@@ -116,7 +121,7 @@ def build_bundle(
         report = run_diagnostics(config)
     cfg_path = config.config_path or paths.config_file()
     return DiagnosticsBundle(
-        version=__version__,
+        version=version if version is not None else VERSION,
         python=platform.python_version(),
         platform=platform.platform(),
         checks=report.checks,

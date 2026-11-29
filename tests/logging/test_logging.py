@@ -1,18 +1,15 @@
-"""Tests for the dual-sink logging setup (console + rotating file)."""
+"""Tests for the shared structlog pipeline (console + rotating file sinks)."""
 
 import json
 import logging
 from logging.handlers import RotatingFileHandler
 
-import pytest
-
-from py_launch_blueprint.core.logging import (
+from py_launch_blueprint.logging import (
     LOG_LEVELS,
     REDACTED,
     ROTATE_BACKUP_COUNT,
     ROTATE_MAX_BYTES,
     LogFormat,
-    _add_trace_context,
     bind_contextvars,
     clear_contextvars,
     configure_logging,
@@ -158,23 +155,36 @@ def test_foreign_root_handlers_survive_reconfigure():
         root.removeHandler(foreign)
 
 
-def test_trace_context_stamped_inside_span():
-    pytest.importorskip("opentelemetry.trace")
-    sdk_trace = pytest.importorskip("opentelemetry.sdk.trace")
-    provider = sdk_trace.TracerProvider()
-    tracer = provider.get_tracer(__name__)
-    try:
-        with tracer.start_as_current_span("unit") as span:
-            event = _add_trace_context(None, "info", {"event": "e"})
-        ctx = span.get_span_context()
-        assert event["trace_id"] == format(ctx.trace_id, "032x")
-        assert event["span_id"] == format(ctx.span_id, "016x")
-    finally:
-        provider.shutdown()
+def test_stdlib_core_extra_fields_flow_through_foreign_pre_chain(tmp_path):
+    # core emits via stdlib logging with extra={...}; ExtraAdder promotes
+    # those keys into the structured JSON payload and redacts sensitive ones.
+    log_path = tmp_path / "plbp.log"
+    configure_logging(file_path=log_path, file_format="json")
+    stdlib_log = logging.getLogger("py_launch_blueprint.core.adapters.py_api")
+    stdlib_log.warning(
+        "api_request_failed",
+        extra={"path": "/projects", "error": "timeout", "token": "secret-val"},
+    )
+    payload = json.loads(log_path.read_text().strip().splitlines()[0])
+    assert payload["event"] == "api_request_failed"
+    assert payload["path"] == "/projects"
+    assert payload["error"] == "timeout"
+    assert payload["token"] == REDACTED
+    assert "secret-val" not in log_path.read_text()
 
 
-def test_trace_context_noop_outside_span():
-    pytest.importorskip("opentelemetry.trace")
-    event = _add_trace_context(None, "info", {"event": "e"})
-    assert "trace_id" not in event
-    assert "span_id" not in event
+def test_extra_processors_hook_runs_in_pipeline(tmp_path):
+    log_path = tmp_path / "plbp.log"
+
+    def _stamp(_logger, _method, event_dict):
+        event_dict["injected"] = "yes"
+        return event_dict
+
+    configure_logging(
+        file_path=log_path,
+        file_format="json",
+        extra_processors=(_stamp,),
+    )
+    get_logger("t").warning("hooked")
+    payload = json.loads(log_path.read_text().strip().splitlines()[0])
+    assert payload["injected"] == "yes"

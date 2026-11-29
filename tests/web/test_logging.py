@@ -179,3 +179,29 @@ def test_log_settings_resolve_from_env(monkeypatch):
     settings = WebSettings()
     assert settings.log_level == "debug"
     assert settings.log_format == "console"
+
+
+def test_trace_context_stamped_inside_span():
+    from py_launch_blueprint.web.logging import _add_trace_context
+
+    pytest.importorskip("opentelemetry.trace")
+    sdk_trace = pytest.importorskip("opentelemetry.sdk.trace")
+    provider = sdk_trace.TracerProvider()
+    tracer = provider.get_tracer(__name__)
+    try:
+        with tracer.start_as_current_span("unit") as span:
+            event = _add_trace_context(None, "info", {"event": "e"})
+        ctx = span.get_span_context()
+        assert event["trace_id"] == format(ctx.trace_id, "032x")
+        assert event["span_id"] == format(ctx.span_id, "016x")
+    finally:
+        provider.shutdown()
+
+
+def test_trace_context_noop_outside_span():
+    from py_launch_blueprint.web.logging import _add_trace_context
+
+    pytest.importorskip("opentelemetry.trace")
+    event = _add_trace_context(None, "info", {"event": "e"})
+    assert "trace_id" not in event
+    assert "span_id" not in event

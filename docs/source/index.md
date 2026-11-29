@@ -243,6 +243,7 @@ For the full flag reference, output contract, and logging model, see
 maxdepth: 3
 ---
 about/index
+library/index
 tasks/index
 tools/index
 tutorials/index

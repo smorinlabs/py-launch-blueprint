@@ -76,50 +76,62 @@ that a flat layout hides until release.
 
 ### Hexagonal core (ports & adapters)
 **What** — business logic lives in `core/`; `cli/` and `web/` are front-end
-adapters; a `composition/` root wires them together. Dependencies point inward.
+adapters; `composition.py` wires them together; `logging.py` hosts the shared
+`structlog` pipeline outside `core/`. Dependencies point strictly inward.
 **Why** — a template should demonstrate an architecture that scales past a single
-script. Isolating the core from frameworks keeps the domain testable and lets a
-fork swap or add a front end (CLI today, web tomorrow) without rewriting logic.
+script. Isolating the core from frameworks keeps the domain testable, gives base
+library installers a minimal `pydantic`-only dependency footprint, and makes
+extracting `cli/` or `web/` into separate workspace packages mechanical.
 **Value** — adopters inherit a structure that stays maintainable as the project
 grows, instead of a god-module that has to be untangled later.
 **Refs** — [ADR-0017](https://github.com/smorinlabs/py-launch-blueprint/blob/main/docs/adr/0017-hexagonal-core-and-boundary-enforcement.md),
+[ADR-0020](https://github.com/smorinlabs/py-launch-blueprint/blob/main/docs/adr/0020-library-first-core-isolation-and-extras.md),
 [design 0005](https://github.com/smorinlabs/py-launch-blueprint/blob/main/docs/design/0005-hexagonal-architecture-and-enforcement.md) (`HEX-xx`).
 
 ### Mechanical boundary enforcement with `import-linter`
 **What** — `lint-imports` enforces five contracts: core never imports a
-front-end; CLI and web are mutually independent; the composition root is never
-imported by core; core layers run `models < services < adapters`; and core
-imports no web/CLI frameworks (`fastapi`, `click`, `uvicorn`).
+front-end, logging pipeline, or composition root; CLI and web are mutually
+independent; CLI and web never import concrete core adapters directly; core
+layers run `errors < models < ports < services < adapters`; and core imports no
+CLI, web, or observability frameworks.
 **Why** — architecture documented in prose erodes; architecture checked by a
 tool does not. import-linter reads the actual import graph.
 **Value** — the hexagonal boundaries above are *guaranteed*, not aspirational —
 a violating import fails the pre-push hook and CI.
-**Refs** — `pyproject.toml [tool.importlinter]`, `lefthook.yml`; HEX-30.
+**Refs** — `pyproject.toml [tool.importlinter]`, `lefthook.yml`; HEX-30, ADR-0020.
 
-### Bounded-context isolation with `tach`
-**What** — `tach.toml` declares each module's allowed dependencies
-(`core → root`, `composition → core`, `cli/web → composition, core, root`).
-**Why** — import-linter guards layering; tach guards *module ownership*, a
-second, differently-shaped check on the same intent.
-**Value** — defence in depth against accidental coupling between subsystems.
-**Refs** — `tach.toml`; HEX-31.
+### Bounded-context & public-interface isolation with `tach`
+**What** — `tach.toml` declares each module's allowed dependencies (`core` is a
+zero-internal-dependency leaf), forbids circular dependencies, restricts
+`core.adapters.py_api` visibility to `composition`, enforces a strict
+`[[interfaces]]` public contract on `core`, and runs `tach check-external`.
+**Why** — import-linter guards layering; tach guards *module ownership* and
+*deny-internals-by-default* public entrypoints so driving adapters cannot reach
+into private core submodules.
+**Value** — defence in depth against accidental coupling and guaranteed
+split-readiness for future monorepo extraction.
+**Refs** — `tach.toml`; HEX-31, ADR-0020.
 
 ### Framework-bleed guard via Ruff `TID251`
-**What** — a fast Ruff rule blocks framework imports inside `core/` at
-pre-commit time.
+**What** — a fast root-configured Ruff `TID251` rule blocks CLI, web, logging,
+and optional-extra imports everywhere except their owning adapter modules, with
+no nested `ruff.toml` file inside `src/`.
 **Why** — import-linter and tach run at pre-push/CI; a Ruff rule gives the same
-feedback in milliseconds while you type.
+feedback in milliseconds while you type without polluting built wheels.
 **Value** — the most common boundary mistake is caught at the earliest, cheapest
 moment.
-**Refs** — `pyproject.toml [tool.ruff]`; HEX-32.
+**Refs** — `pyproject.toml [tool.ruff]`; HEX-32, ADR-0020.
 
-### Pydantic result models with a rich-only row variant
-**What** — command results are Pydantic models that serialize to JSON and also
-expose a `.row()` variant for Rich-formatted terminal tables.
-**Why** — one model serves both the machine contract (JSON) and the human view
-(tables) without duplicating field definitions.
-**Value** — JSON output and pretty output can never drift apart.
-**Refs** — [ADR-0010](https://github.com/smorinlabs/py-launch-blueprint/blob/main/docs/adr/0010-rich-row-variant-on-result-models.md).
+### Presentation-free Pydantic domain models + CLI view adapters
+**What** — `core/models.py` defines pure Pydantic models with zero Rich or
+terminal-table methods; `cli/renderers.py` adapts each model to text and
+Markdown tables via `functools.singledispatch`, while JSON serializes the model
+directly and FastAPI reuses the same schemas for OpenAPI.
+**Why** — moving presentation out of `core/` removes `rich` from the library
+dependency tree while keeping one shared data contract across CLI and web.
+**Value** — library consumers never pull terminal UI libraries, and JSON/OpenAPI
+contracts never drift apart.
+**Refs** — [ADR-0020](https://github.com/smorinlabs/py-launch-blueprint/blob/main/docs/adr/0020-library-first-core-isolation-and-extras.md) (superseding [ADR-0010](https://github.com/smorinlabs/py-launch-blueprint/blob/main/docs/adr/0010-rich-row-variant-on-result-models.md)).
 
 ---
 
@@ -127,7 +139,7 @@ expose a `.row()` variant for Rich-formatted terminal tables.
 
 ### `uv` for dependencies and environments
 **What** — `uv` manages the virtualenv, resolves dependencies, and writes
-`uv.lock`. The canonical sync is `uv sync --group dev --extra web`.
+`uv.lock`. The canonical sync is `uv sync --group dev --extra cli --extra web`.
 **Why** — uv resolves and installs ~10–100× faster than pip/poetry and produces a
 fully-pinned cross-platform lockfile, so local and CABA environments match.
 **Value** — fresh-clone setup takes seconds; "dependency hell" is replaced by a

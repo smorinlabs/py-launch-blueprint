@@ -21,7 +21,7 @@
 name = "py_launch_blueprint"
 # ITM-070 — static version (ADR-06 cutover). release-please bumps this.
 version = "4.2.0"
-description = "CLI tools for interacting with Py, including project search functionality"
+description = "Reusable Python library with optional CLI and FastAPI web adapters"
 readme = "README.md"
 requires-python = ">=3.13"
 license = "MIT" # PEP 639 license expression (ITM-070, round-19).
@@ -38,20 +38,31 @@ classifiers = [
   "Programming Language :: Python :: 3 :: Only",
   "Topic :: Software Development :: Libraries :: Python Modules",
 ]
-dependencies = [
-  "click>=8.1.0",
-  "pydantic>=2.0.0",   # structured result models (the JSON representation)
-  "structlog>=24.1.0", # structured logging (human-friendly TTY / JSON otherwise)
-  "tomli-w>=1.0.0",    # writing the TOML config file (`config set`)
-  "requests>=2.31.0",
-  "rich>=13.0.0",
-]
+# ADR 0020 — minimal library-first core. Bare `pip install py-launch-blueprint`
+# pulls only `pydantic` (5 packages total); adapters and optional capabilities
+# opt in via extras below.
+dependencies = ["pydantic>=2.0.0"]
 
-# Single-distribution + extras strategy. The library (core/) and CLI always
-# install; the web service ships behind the `web` extra:
-#   uv sync --extra web   /   pip install py-launch-blueprint[web]
-# Tracing is a further opt-in (`otel` extra) — heavy deps, soft-imported.
+# Single-distribution + layered extras strategy (ADR 0020):
+#   base:    pure domain library (models, errors, ports, services, in-memory repo, config read)
+#   http:    live Py API adapter (`requests`)
+#   config:  atomic TOML config writer (`tomli-w`)
+#   logging: shared structlog pipeline (`structlog`)
+#   cli:     Click/Rich CLI (includes http, config, logging)
+#   web:     FastAPI web service (includes http, logging)
+#   otel:    OpenTelemetry tracing (soft-imported by web/telemetry.py + web/logging.py)
+#   all:     every optional extra combined
 [project.optional-dependencies]
+http = ["requests>=2.31.0"]
+config = ["tomli-w>=1.0.0"]
+logging = ["structlog>=24.1.0"]
+cli = [
+  "click>=8.1.0",
+  "rich>=13.0.0",
+  "requests>=2.31.0",
+  "structlog>=24.1.0",
+  "tomli-w>=1.0.0",
+]
 web = [
   "fastapi>=0.110.0",
   "uvicorn[standard]>=0.29.0",
@@ -59,9 +70,27 @@ web = [
   "fastapi-pagination>=0.12.26",              # WEB-03 pagination conventions
   "slowapi>=0.1.9",                           # WEB-22 rate limiting
   "prometheus-fastapi-instrumentator>=7.0.0", # WEB-11 RED metrics + /metrics
+  "requests>=2.31.0",
+  "structlog>=24.1.0",
 ]
 otel = [
-  # WEB-10 — distributed tracing (soft-imported by web/telemetry.py).
+  # WEB-10 — distributed tracing (soft-imported by web/telemetry.py & web/logging.py).
+  "opentelemetry-sdk>=1.27.0",
+  "opentelemetry-exporter-otlp>=1.27.0",
+  "opentelemetry-instrumentation-fastapi>=0.48b0",
+]
+all = [
+  "click>=8.1.0",
+  "rich>=13.0.0",
+  "requests>=2.31.0",
+  "structlog>=24.1.0",
+  "tomli-w>=1.0.0",
+  "fastapi>=0.110.0",
+  "uvicorn[standard]>=0.29.0",
+  "pydantic-settings>=2.4.0",
+  "fastapi-pagination>=0.12.26",
+  "slowapi>=0.1.9",
+  "prometheus-fastapi-instrumentator>=7.0.0",
   "opentelemetry-sdk>=1.27.0",
   "opentelemetry-exporter-otlp>=1.27.0",
   "opentelemetry-instrumentation-fastapi>=0.48b0",
@@ -92,6 +121,7 @@ dev = [
   "syrupy>=4.8.0",               # WL-023 — CLI --help snapshot tests
   "import-linter>=2.0",          # HEX-30 — architectural layer/boundary rules
   "tach>=0.35.0",
+  "griffe>=1.0",                 # ADR 0020 — static Python public-API compatibility checks
   # Testing-strategy shortlist (ADR-0019).
   "pytest-xdist>=3.6",     # WL-008 — parallel test execution (`-n auto`)
   "pytest-timeout>=2.3",   # WL-009 — per-test timeout guard (hung test fails loud)
@@ -115,8 +145,8 @@ docs = [
 
 
 [project.scripts]
-# Noun-verb CLI (gh-style): plbp <noun> <verb>
-plbp = "py_launch_blueprint.cli.main:cli"
+# Noun-verb CLI (gh-style): plbp <noun> <verb> (requires the `cli` extra)
+plbp = "py_launch_blueprint.cli:main"
 
 # ITM-072 — package metadata URLs (round 19).
 [project.urls]
@@ -131,12 +161,9 @@ Issues = "https://github.com/smorinlabs/py-launch-blueprint/issues"
 requires = ["uv_build>=0.5,<1.0"]
 build-backend = "uv_build"
 
-# ITM-074 — uv_build module configuration.
-# Template uses a flat layout (package at repo root, not src/) — must set
-# module-root = "" so uv_build doesn't expect src/py_launch_blueprint/.
+# ITM-074 — uv_build module configuration (src/ layout).
 [tool.uv.build-backend]
 module-name = "py_launch_blueprint"
-# src/ layout (Decision 1) — package now lives at src/py_launch_blueprint/.
 module-root = "src"
 
 [tool.ruff]
@@ -161,6 +188,7 @@ lint.select = [
   "ANN", # flake8-annotations — enforce annotation *presence* (P03; the gap ty
   # deliberately does NOT check). Scoped to the package via
   # per-file-ignores below; tests/ are exempt.
+  "TID251", # ADR 0020 / HEX-32 — pre-commit framework-bleed guard without nested ruff.toml
 ]
 
 # Source's ignore rationale (round-2): line-length handled by formatter;
@@ -192,14 +220,44 @@ exclude = [
 # Per-file-ignores
 [tool.ruff.lint.pycodestyle]
 max-line-length = 88
+
+# ADR 0020 / HEX-32 — fast pre-commit framework-bleed guard (moved out of
+# src/py_launch_blueprint/core/ruff.toml so no config file or .ruff_cache lives
+# inside the shipped package). Banned globally and exempted strictly for the
+# owning adapter modules below.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"click".msg = "keep click in the cli adapter layer (HEX-32 / ADR 0020)."
+"rich".msg = "keep rich in the cli adapter layer (HEX-32 / ADR 0020)."
+"typer".msg = "keep typer out of core (HEX-32 / ADR 0020)."
+"fastapi".msg = "keep fastapi in the web adapter layer (HEX-32 / ADR 0020)."
+"uvicorn".msg = "keep uvicorn in the web adapter layer (HEX-32 / ADR 0020)."
+"starlette".msg = "keep starlette in the web adapter layer (HEX-32 / ADR 0020)."
+"httpx".msg = "keep httpx out of core (HEX-32 / ADR 0020)."
+"pydantic_settings".msg = "keep pydantic_settings in the web adapter layer (HEX-32 / ADR 0020)."
+"fastapi_pagination".msg = "keep fastapi_pagination in the web adapter layer (HEX-32 / ADR 0020)."
+"slowapi".msg = "keep slowapi in the web adapter layer (HEX-32 / ADR 0020)."
+"prometheus_fastapi_instrumentator".msg = "keep prometheus_fastapi_instrumentator in the web adapter layer (HEX-32 / ADR 0020)."
+"opentelemetry".msg = "keep opentelemetry in the web adapter layer (HEX-32 / ADR 0020)."
+"structlog".msg = "keep structlog in py_launch_blueprint.logging and driving adapters (ADR 0020)."
+"requests".msg = "keep requests confined to core/adapters/py_api.py (ADR 0020)."
+"tomli_w".msg = "keep tomli_w confined to core/config.py lazy writer (ADR 0020)."
+
 [tool.ruff.lint.per-file-ignores]
 "__init__.py" = ["F401"] # Ignore unused imports in __init__.py files
+"src/py_launch_blueprint/cli/**" = ["TID251"]
+"src/py_launch_blueprint/web/**" = ["TID251"]
+"src/py_launch_blueprint/logging.py" = ["TID251"]
+"src/py_launch_blueprint/core/adapters/py_api.py" = ["TID251"]
+"src/py_launch_blueprint/core/config.py" = ["TID251"]
+"scripts/**" = ["TID251"]
+"examples/**" = ["TID251"]
 "tests/*" = [
   "S101",
   "S105",
   "S106",
   "ANN",
-] # asserts + annotations optional in tests
+  "TID251",
+] # asserts + annotations + adapter imports optional in tests
 # S101: assert statements removed under -O — security risk if assert is the only gate.
 # S105/S106: hardcoded password strings/variables in code.
 
@@ -319,15 +377,20 @@ check-hidden = false
 # second capability.
 [tool.importlinter]
 root_package = "py_launch_blueprint"
-# Required because the framework-bleed contract names external packages
-# (fastapi/click/uvicorn) as forbidden imports.
+# Required because the framework-bleed contract names external packages as
+# forbidden imports.
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "core never imports the front-ends (inward-only, HEX-01)"
+name = "core never imports driving adapters, logging, or root facade (inward-only, HEX-01 / ADR 0020)"
 type = "forbidden"
 source_modules = ["py_launch_blueprint.core"]
-forbidden_modules = ["py_launch_blueprint.cli", "py_launch_blueprint.web"]
+forbidden_modules = [
+  "py_launch_blueprint.cli",
+  "py_launch_blueprint.web",
+  "py_launch_blueprint.logging",
+  "py_launch_blueprint.composition",
+]
 
 [[tool.importlinter.contracts]]
 name = "cli and web are independent of each other"
@@ -335,22 +398,39 @@ type = "independence"
 modules = ["py_launch_blueprint.cli", "py_launch_blueprint.web"]
 
 [[tool.importlinter.contracts]]
-name = "composition root is not imported by core (HEX-04)"
+name = "driving adapters never import concrete core adapters directly (HEX-04)"
 type = "forbidden"
-source_modules = ["py_launch_blueprint.core"]
-forbidden_modules = ["py_launch_blueprint.composition"]
+source_modules = ["py_launch_blueprint.cli", "py_launch_blueprint.web"]
+forbidden_modules = ["py_launch_blueprint.core.adapters"]
+allow_indirect_imports = true
 
 [[tool.importlinter.contracts]]
-name = "core layering: models < services < adapters (HEX-01)"
+name = "core layering: errors < models < ports < services < adapters (HEX-01)"
 type = "layers"
 layers = [
   "py_launch_blueprint.core.adapters",
   "py_launch_blueprint.core.services",
+  "py_launch_blueprint.core.ports",
   "py_launch_blueprint.core.models",
+  "py_launch_blueprint.core.errors",
 ]
 
 [[tool.importlinter.contracts]]
-name = "core does not import web/cli frameworks (framework-bleed, HEX-32)"
+name = "core does not import CLI, web, or observability frameworks (HEX-32 / ADR 0020)"
 type = "forbidden"
 source_modules = ["py_launch_blueprint.core"]
-forbidden_modules = ["fastapi", "click", "uvicorn"]
+forbidden_modules = [
+  "click",
+  "rich",
+  "typer",
+  "fastapi",
+  "uvicorn",
+  "starlette",
+  "httpx",
+  "pydantic_settings",
+  "fastapi_pagination",
+  "slowapi",
+  "prometheus_fastapi_instrumentator",
+  "opentelemetry",
+  "structlog",
+]

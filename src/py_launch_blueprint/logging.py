@@ -17,44 +17,41 @@
 # IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 # CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-"""Structured logging: a console sink plus an optional rotating file sink.
+"""Shared structured-logging pipeline for driving adapters (CLI and web).
 
-structlog renders the events; stdlib ``logging`` handlers own the sinks, which
-is what makes the dual-sink behavior (R11.6) work: both handlers attach to the
-root logger, the logger floor is the most verbose sink, and each handler
-filters independently — e.g. console at WARNING while the file gets DEBUG.
+Lives outside ``core`` (ADR 0020) so library consumers never pull ``structlog``
+or global root-logger configuration. ``core`` emits through stdlib
+``logging.getLogger(__name__)`` with a ``NullHandler``; this pipeline attaches
+``structlog.stdlib.ProcessorFormatter`` (with ``ExtraAdder``) so stdlib logs
+from ``core`` and foreign libraries flow through the same structured sinks.
 
-* **Console sink** (stderr, always on): human-friendly colored output on a
-  TTY, JSON lines otherwise (CI/containers). Level from ``-v``/``-q``/
-  ``--log-level`` (default WARNING).
-* **File sink** (off by default): enabled by ``--log-file``/``$PLBP_LOG_FILE``
-  or config ``logging.file``; rotates at 10 MB x 5 backups; has its own level
-  (default DEBUG) and format (``text`` or ``json`` JSONL).
-
-Logs always go to **stderr** (never stdout) so machine-readable results stay
-pipe-safe. Call :func:`configure_logging` once at startup, then
-``get_logger(__name__)`` anywhere; ``bind_contextvars`` attaches
-command-scoped context.
-
-The shared processor chain (every sink, every front-end) also stamps the
-logger name, joins logs to traces (``trace_id``/``span_id``, when the
-``otel`` extra is active), and redacts secret-bearing keys. Event naming and
-key conventions: ``docs/design/0003-logging-conventions.md``.
+Requires the ``logging`` extra (included automatically by ``cli`` and ``web``).
+Optional OpenTelemetry trace correlation is injected by ``web/logging.py`` via
+``extra_processors`` so neither ``core`` nor this module imports
+``opentelemetry``.
 """
 
-import importlib
 import logging
 import sys
+from collections.abc import Sequence
 from enum import StrEnum
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
-from typing import Any
 
-import structlog
-from structlog.contextvars import bind_contextvars, clear_contextvars
-from structlog.typing import EventDict, Processor, WrappedLogger
+try:
+    import structlog
+    from structlog.contextvars import bind_contextvars, clear_contextvars
+    from structlog.typing import EventDict, Processor, WrappedLogger
+except ModuleNotFoundError as exc:
+    if exc.name and exc.name.split(".")[0] == "structlog":
+        raise ModuleNotFoundError(
+            "the structured logging pipeline requires the 'logging' extra: "
+            "pip install 'py-launch-blueprint[logging]' "
+            "(or 'py-launch-blueprint[cli]' / 'py-launch-blueprint[web]')"
+        ) from exc
+    raise
 
-from py_launch_blueprint.core.paths import APP_NAME
+from py_launch_blueprint.core import APP_NAME, LOG_LEVELS
 
 # Marker attribute stamped on the handlers we install, so teardown only removes
 # our own (not a host process's or pytest's). Derived from the single APP_NAME
@@ -63,6 +60,10 @@ _OWNED_FLAG = f"_{APP_NAME}_owned"
 
 __all__ = [
     "LOG_LEVELS",
+    "REDACTED",
+    "ROTATE_BACKUP_COUNT",
+    "ROTATE_MAX_BYTES",
+    "SENSITIVE_KEY_PARTS",
     "LogFormat",
     "bind_contextvars",
     "clear_contextvars",
@@ -70,19 +71,9 @@ __all__ = [
     "get_logger",
 ]
 
-#: CLI/config level names -> stdlib levels (spec R10.4 / R11.4 vocabulary).
-LOG_LEVELS: dict[str, int] = {
-    "debug": logging.DEBUG,
-    "info": logging.INFO,
-    "warning": logging.WARNING,
-    "error": logging.ERROR,
-    "critical": logging.CRITICAL,
-}
-
 #: File sink rotation policy (R11.3): 10 MB per file, 5 backups.
 ROTATE_MAX_BYTES = 10 * 1024 * 1024
 ROTATE_BACKUP_COUNT = 5
-
 
 #: Replacement value for redacted event keys.
 REDACTED = "[REDACTED]"
@@ -101,13 +92,6 @@ SENSITIVE_KEY_PARTS: tuple[str, ...] = (
     "cookie",
 )
 
-# Soft otel import, cached at module load (same dynamic-import rationale as
-# web/telemetry.py: the `otel` extra is optional and ty must not see it).
-try:
-    _otel_trace: Any = importlib.import_module("opentelemetry.trace")
-except ModuleNotFoundError:
-    _otel_trace = None
-
 
 class LogFormat(StrEnum):
     """How console log lines are rendered."""
@@ -124,22 +108,6 @@ def _resolve_format(fmt: LogFormat) -> LogFormat:
     return LogFormat.CONSOLE if sys.stderr.isatty() else LogFormat.JSON
 
 
-def _add_trace_context(
-    logger: WrappedLogger, method_name: str, event_dict: EventDict
-) -> EventDict:
-    """Stamp ``trace_id``/``span_id`` so logs join with traces (WEB-10).
-
-    No-op unless the ``otel`` extra is installed AND a span is recording.
-    """
-    if _otel_trace is None:
-        return event_dict
-    ctx = _otel_trace.get_current_span().get_span_context()
-    if ctx.is_valid:
-        event_dict["trace_id"] = format(ctx.trace_id, "032x")
-        event_dict["span_id"] = format(ctx.span_id, "016x")
-    return event_dict
-
-
 def _redact_sensitive(
     logger: WrappedLogger, method_name: str, event_dict: EventDict
 ) -> EventDict:
@@ -151,12 +119,14 @@ def _redact_sensitive(
     return event_dict
 
 
-def _shared_processors() -> list[Processor]:
+def _shared_processors(
+    extra_processors: Sequence[Processor] = (),
+) -> list[Processor]:
     return [
         structlog.contextvars.merge_contextvars,
         structlog.stdlib.add_log_level,
         structlog.stdlib.add_logger_name,
-        _add_trace_context,
+        *extra_processors,
         structlog.processors.StackInfoRenderer(),
         # Render exc_info into the event so tracebacks survive JSON output
         # (ConsoleRenderer formats the resulting "exception" field; without
@@ -164,7 +134,7 @@ def _shared_processors() -> list[Processor]:
         # traceback is lost from exactly the logs meant for machines).
         structlog.processors.format_exc_info,
         structlog.processors.TimeStamper(fmt="iso", utc=True),
-        # Last, so it also sees keys merged from contextvars above.
+        # Last, so it also sees keys merged from contextvars and extra processors.
         _redact_sensitive,
     ]
 
@@ -175,6 +145,8 @@ def configure_logging(
     file_path: Path | None = None,
     file_level: int = logging.DEBUG,
     file_format: str = "text",
+    *,
+    extra_processors: Sequence[Processor] = (),
 ) -> None:
     """Configure the console sink and (optionally) the rotating file sink.
 
@@ -186,11 +158,14 @@ def configure_logging(
             directory is created (0700) if needed.
         file_level: File sink level, independent of the console (R11.4).
         file_format: ``"json"`` for JSONL or ``"text"`` for the file (R11.5).
+        extra_processors: Optional adapter-supplied structlog processors
+            (e.g. OpenTelemetry trace-context stamping injected by ``web``).
 
     Idempotent: reconfiguring replaces previous handlers (safe in tests and
     repeated invocations).
     """
-    shared = _shared_processors()
+    shared = _shared_processors(extra_processors)
+    foreign_chain: list[Processor] = [structlog.stdlib.ExtraAdder(), *shared]
 
     structlog.configure(
         processors=[*shared, structlog.stdlib.ProcessorFormatter.wrap_for_formatter],
@@ -216,7 +191,7 @@ def configure_logging(
                 structlog.stdlib.ProcessorFormatter.remove_processors_meta,
                 console_renderer,
             ],
-            foreign_pre_chain=shared,
+            foreign_pre_chain=foreign_chain,
         )
     )
 
@@ -251,7 +226,7 @@ def configure_logging(
                     structlog.stdlib.ProcessorFormatter.remove_processors_meta,
                     file_renderer,
                 ],
-                foreign_pre_chain=shared,
+                foreign_pre_chain=foreign_chain,
             )
         )
         setattr(file_handler, _OWNED_FLAG, True)

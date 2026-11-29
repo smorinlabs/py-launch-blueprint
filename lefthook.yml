@@ -169,20 +169,20 @@ pre-push:
       run: uv run bandit -r src/py_launch_blueprint/ -c pyproject.toml
     # ADR 0018 — ty typecheck at pre-push, mirroring CI's typecheck job.
     # Pre-push (not pre-commit) since it is a full-tree check, too slow per
-    # commit (same tier as bandit). `--extra web` so web/ imports resolve
-    # (matches ADR-03 / the just typecheck recipe). WL-001: locked dev group.
+    # commit (same tier as bandit). `--extra cli --extra web` so adapter
+    # imports resolve (matches ADR-03 / the just typecheck recipe). WL-001:
+    # locked dev group.
     ty:
-      run: uv run --extra web ty check src/py_launch_blueprint/
+      run: uv run --extra cli --extra web ty check src/py_launch_blueprint/
     # HEX-30 — architectural import boundaries (import-linter). At pre-push
     # (not pre-commit) since it builds the whole import graph. WL-001: locked
     # via the dev group. Now also authoritatively gated in CI (ADR 0018).
     import-boundaries:
       run: uv run lint-imports
-    # HEX-31 — bounded-context boundaries (tach). Added at pre-push alongside
-    # import-linter for local parity with the CI typecheck job (ADR
-    # 0018). WL-001: locked via the dev group.
+    # HEX-31 / ADR 0020 — bounded-context boundaries, interfaces & external
+    # dependency allow-lists (tach). Local parity with the CI typecheck job.
     module-boundaries:
-      run: uv run tach check
+      run: uv run tach check && uv run tach check-external
     # ADR 0018 — OpenAPI snapshot drift. The committed docs/api/openapi.json
     # must match the live FastAPI schema; the api-contract CI workflow + this
     # test enforce it. Gated on web-layer changes so non-web pushes skip it;

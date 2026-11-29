@@ -1,37 +1,158 @@
-# tach.toml — bounded-context isolation (HEX-31).
+# tach.toml — strict module boundaries, public interfaces & external dep allow-lists (HEX-31 / ADR 0020).
 #
-# One real capability today (projects, under core/), so this mostly restates
-# the cli/web/core boundaries import-linter already guards; its value grows
-# with a second bounded context, where per-context isolation + strict public
-# interfaces (deny-internals-by-default) become the thing import-linter cannot
-# express. Run via `uv run tach check` (wired into `just check`).
+# Run via `uv run tach check` and `uv run tach check-external` (wired into
+# `just check`, pre-push hooks, and CI).
 source_roots = ["src"]
+exclude = ["tests", "docs", "scripts", "examples", "build", "dist", ".venv"]
+forbid_circular_dependencies = true
+
+[rules]
+unused_ignore_directives = "error"
+require_ignore_directive_reasons = "error"
+
+[external]
+# tach check-external reads [project].dependencies only (not optional-dependencies)
+# and skips entries listed here before checking per-module `depends_on_external`.
+# Every entry below is a declared [project.optional-dependencies] import (plus
+# `starlette`, provided by `fastapi` in the `web` extra). `tach check-external`
+# rejects undeclared third-party packages globally, while
+# tests/meta/test_library_boundaries.py enforces both:
+#   1. this exclude list stays synced with pyproject.toml optional-dependencies, and
+#   2. every module under src/ only imports packages in its `depends_on_external`
+#      allow-list below (including optional-extra packages excluded from Tach).
 exclude = [
-  "tests",
-  "init",
-  "docs",
-  "scripts",
-  "build",
-  "dist",
-  ".venv",
+  "click",
+  "fastapi",
+  "fastapi_pagination",
+  "prometheus_fastapi_instrumentator",
+  "pydantic_settings",
+  "requests",
+  "rich",
+  "slowapi",
+  "starlette",
+  "structlog",
+  "tomli_w",
+  "uvicorn",
 ]
 
 [[modules]]
 path = "py_launch_blueprint"
-depends_on = []
+depends_on = ["py_launch_blueprint.core", "py_launch_blueprint.composition"]
+depends_on_external = []
 
 [[modules]]
 path = "py_launch_blueprint.core"
-depends_on = ["py_launch_blueprint"]
+depends_on = []
+depends_on_external = ["pydantic", "tomli_w"]
+
+[[modules]]
+path = "py_launch_blueprint.core.adapters.py_api"
+depends_on = ["py_launch_blueprint.core"]
+depends_on_external = ["pydantic", "requests"]
+visibility = ["py_launch_blueprint.composition"]
 
 [[modules]]
 path = "py_launch_blueprint.composition"
+depends_on = [
+  "py_launch_blueprint.core",
+  "py_launch_blueprint.core.adapters.py_api",
+]
+depends_on_external = []
+
+[[modules]]
+path = "py_launch_blueprint.logging"
 depends_on = ["py_launch_blueprint.core"]
+depends_on_external = ["structlog"]
 
 [[modules]]
 path = "py_launch_blueprint.cli"
-depends_on = ["py_launch_blueprint.composition", "py_launch_blueprint.core", "py_launch_blueprint"]
+depends_on = [
+  "py_launch_blueprint.core",
+  "py_launch_blueprint.composition",
+  "py_launch_blueprint.logging",
+]
+depends_on_external = ["click", "pydantic", "rich"]
 
 [[modules]]
 path = "py_launch_blueprint.web"
-depends_on = ["py_launch_blueprint.core", "py_launch_blueprint.composition", "py_launch_blueprint"]
+depends_on = [
+  "py_launch_blueprint.core",
+  "py_launch_blueprint.composition",
+  "py_launch_blueprint.logging",
+]
+depends_on_external = [
+  "fastapi",
+  "fastapi_pagination",
+  "opentelemetry",
+  "prometheus_fastapi_instrumentator",
+  "pydantic",
+  "pydantic_settings",
+  "slowapi",
+  "starlette",
+  "structlog",
+  "uvicorn",
+]
+
+# Public interface for py_launch_blueprint.core — deny-internals-by-default.
+# Driving adapters (cli, web) and composition/logging/root must import only
+# these exposed symbols from py_launch_blueprint.core, never deep submodules.
+[[interfaces]]
+from = ["py_launch_blueprint.core"]
+expose = [
+  "APP_NAME",
+  "ERROR_CODE_API",
+  "ERROR_CODE_AUTH",
+  "ERROR_CODE_CONFIG",
+  "ERROR_CODE_INTERRUPT",
+  "ERROR_CODE_PROJECT_NOT_FOUND",
+  "ERROR_CODE_UNEXPECTED",
+  "ERROR_CODE_WORKSPACE_NOT_FOUND",
+  "LOG_LEVELS",
+  "MIN_PYTHON",
+  "TOKEN_ENV_VAR",
+  "VERSION",
+  "APIError",
+  "AuthError",
+  "CheckStatus",
+  "Config",
+  "ConfigError",
+  "ConfigPath",
+  "ConfigValue",
+  "DiagnosticsBundle",
+  "DoctorCheck",
+  "DoctorReport",
+  "InMemoryProjectsRepository",
+  "LoggingSettings",
+  "OutputSettings",
+  "Project",
+  "ProjectList",
+  "ProjectNotFoundError",
+  "ProjectsRepository",
+  "ProjectsService",
+  "PyError",
+  "Settings",
+  "WorkspaceNotFoundError",
+  "allowed_values",
+  "build_bundle",
+  "coerce_value",
+  "get_config_dir",
+  "get_default_config_path",
+  "get_file_value",
+  "load_config",
+  "parse_key",
+  "paths",
+  "read_config_for_write",
+  "run_diagnostics",
+  "set_config_value",
+  "update_config_values",
+  "writable_keys",
+  "write_config_data",
+]
+
+# Internal seam for the HTTP adapter inside core/adapters/ so import-linter's
+# internal core layering (adapters > services > ports > models > errors) stays
+# acyclic while external consumers remain locked to the public facade above.
+[[interfaces]]
+from = ["py_launch_blueprint.core"]
+expose = ["errors\\.APIError", "models\\.Project"]
+visibility = ["py_launch_blueprint.core.adapters.py_api"]

@@ -33,7 +33,7 @@ from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from py_launch_blueprint.core.paths import APP_NAME
+from py_launch_blueprint.core import APP_NAME
 
 ENV_PREFIX: str = f"{APP_NAME.upper()}_WEB_"
 

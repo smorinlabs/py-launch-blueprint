@@ -42,7 +42,28 @@ just setup               # level 2 — dev env, git hooks, hook toolchain
 just check               # full quality pipeline
 ```
 
-Install as a tool: `uvx --from py-launch-blueprint plbp` (uvx needs `--from` because the distribution name differs from the console-script name) or `pip install py-launch-blueprint && plbp`.
+## Python library (library-first core)
+
+Install just the pure library (`pydantic` only — 5 packages total, zero CLI or web frameworks):
+
+```bash
+pip install py-launch-blueprint
+```
+
+```python
+from py_launch_blueprint import Project, create_core
+
+core = create_core(
+    source="memory",
+    projects=[Project(id="1", name="Alpha", workspace="Platform")],
+    workspaces={"Platform": "ws-1"},
+)
+projects = core.projects.list_projects(workspace="Platform")
+```
+
+Optional extras opt into capabilities as needed: `[http]` (live Py API client), `[config]` (atomic TOML config writes), `[logging]` (`structlog` pipeline), `[cli]` (`plbp` CLI), `[web]` (FastAPI service), `[otel]` (OpenTelemetry tracing), and `[all]`. See the [library guide](docs/source/library/index.md), runnable [examples](examples/), and [ADR 0020](docs/adr/0020-library-first-core-isolation-and-extras.md).
+
+Install the CLI as a tool: `uvx --from 'py-launch-blueprint[cli]' plbp` or `pip install 'py-launch-blueprint[cli]' && plbp`.
 
 The [`plbp` noun-verb CLI](EXAMPLECLI.md) documents the template's CLI conventions: global flags, the text/JSON/Markdown output contract, stable exit & error codes, and layered TOML config.
 

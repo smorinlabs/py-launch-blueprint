@@ -17,8 +17,54 @@
 # IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 # CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-"""CLI presentation layer (thin). Formats ``core`` results; no business logic."""
+"""CLI presentation layer (thin). Formats ``core`` results; no business logic.
 
-from py_launch_blueprint.cli.main import cli
+Ships behind the ``cli`` extra (``pip install 'py-launch-blueprint[cli]'`` /
+``uv sync --extra cli``).
+"""
 
-__all__ = ["cli"]
+import sys
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import click
+
+    from py_launch_blueprint.cli.main import cli as cli
+
+_CLI_EXTRA_TOP_LEVEL_MODULES = frozenset(
+    {"click", "rich", "structlog", "requests", "tomli_w"}
+)
+_CLI_EXTRA_ERROR = (
+    "the CLI requires the 'cli' extra: "
+    "pip install 'py-launch-blueprint[cli]' (or: uv sync --extra cli)"
+)
+
+__all__ = ["cli", "main"]
+
+
+def _load_cli() -> "click.Group":
+    try:
+        from py_launch_blueprint.cli.main import cli as click_cli
+    except ModuleNotFoundError as exc:
+        if exc.name and exc.name.split(".")[0] in _CLI_EXTRA_TOP_LEVEL_MODULES:
+            raise ModuleNotFoundError(_CLI_EXTRA_ERROR) from exc
+        raise
+    return click_cli
+
+
+def main() -> None:
+    """Console-script entrypoint (``plbp``) with clean missing-extra reporting."""
+    try:
+        click_cli = _load_cli()
+    except ModuleNotFoundError as exc:
+        if str(exc) == _CLI_EXTRA_ERROR:
+            print(f"Error: {exc}", file=sys.stderr)
+            raise SystemExit(1) from exc
+        raise
+    click_cli()
+
+
+def __getattr__(name: str) -> "click.Group":
+    if name == "cli":
+        return _load_cli()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

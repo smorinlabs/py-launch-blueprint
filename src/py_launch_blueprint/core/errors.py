@@ -17,37 +17,32 @@
 # IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 # CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-"""Exception hierarchy, exit-code taxonomy, and stable error codes.
+"""Transport-agnostic exception hierarchy and stable error codes.
 
-Exit codes live here (not in the CLI layer) because *which failure maps to
-which code* is domain knowledge shared by every front-end. The CLI re-exports
-``ExitCode`` from ``py_launch_blueprint.cli.exit_codes`` for convenience.
-
-Error codes (``PLBP###``) are finer-grained than exit codes: many error codes
-may share one exit code, so scripts can branch on the number while docs and
-issue reports reference the precise failure. Both tables are append-only.
+Domain errors carry a stable ``error_code`` string (``PLBP###``) and an
+optional actionable ``hint``. Transport-specific status mappings live in the
+driving adapters (CLI process exit statuses and HTTP status codes; ADR 0020).
 """
 
-from enum import IntEnum
+__all__ = [
+    "ERROR_CODE_API",
+    "ERROR_CODE_AUTH",
+    "ERROR_CODE_CONFIG",
+    "ERROR_CODE_INTERRUPT",
+    "ERROR_CODE_PROJECT_NOT_FOUND",
+    "ERROR_CODE_UNEXPECTED",
+    "ERROR_CODE_WORKSPACE_NOT_FOUND",
+    "APIError",
+    "AuthError",
+    "ConfigError",
+    "ProjectNotFoundError",
+    "PyError",
+    "WorkspaceNotFoundError",
+]
 
-
-class ExitCode(IntEnum):
-    """Process exit codes (documented in EXAMPLECLI.md).
-
-    Keep this table stable and append-only: scripts depend on the numbers.
-    """
-
-    SUCCESS = 0
-    CONFIG = 1
-    AUTH = 2
-    API = 3
-    IO = 4
-    INTERRUPT = 5
-
-
-#: Stable error-code strings (documented in EXAMPLECLI.md). Append-only:
-#: scripts and issue reports reference these. A new error class claims the
-#: next free number; numbers are never reused or renumbered.
+#: Stable error-code strings. Append-only: scripts, logs, and issue reports
+#: reference these. A new error class claims the next free number; numbers
+#: are never reused or renumbered.
 ERROR_CODE_UNEXPECTED = "PLBP000"
 ERROR_CODE_CONFIG = "PLBP001"
 ERROR_CODE_AUTH = "PLBP002"
@@ -58,16 +53,12 @@ ERROR_CODE_WORKSPACE_NOT_FOUND = "PLBP006"
 
 
 class PyError(Exception):
-    """Base class for all expected (handled) errors.
+    """Base class for all expected (handled) domain errors.
 
-    Carries the exit code the CLI should return, a stable ``error_code``
-    string, and an optional ``hint`` — one actionable next step rendered
-    under the error message. Unexpected exceptions that do not derive from
-    this class surface as ``ExitCode.IO`` plus a pointer to the crash log
-    (and an inline traceback when ``--verbose`` is set).
+    Carries a stable ``error_code`` string and an optional ``hint`` — one
+    actionable next step for callers or front-ends.
     """
 
-    exit_code: ExitCode = ExitCode.API
     error_code: str = ERROR_CODE_API
 
     def __init__(self, message: str, *, hint: str | None = None) -> None:
@@ -79,31 +70,27 @@ class PyError(Exception):
 class ConfigError(PyError):
     """Configuration is missing or invalid."""
 
-    exit_code = ExitCode.CONFIG
     error_code = ERROR_CODE_CONFIG
 
 
 class AuthError(PyError):
     """Authentication/authorization failed (e.g. missing or rejected token)."""
 
-    exit_code = ExitCode.AUTH
     error_code = ERROR_CODE_AUTH
 
 
 class APIError(PyError):
     """A remote API call failed."""
 
-    exit_code = ExitCode.API
     error_code = ERROR_CODE_API
 
 
 class ProjectNotFoundError(APIError):
     """A requested project does not exist upstream.
 
-    A subclass of :class:`APIError` so it inherits the API exit code, but with
-    its own stable ``error_code`` and a 404 web mapping (a missing resource is
-    a client-visible "not found", not an upstream failure); the distinct type
-    lets callers branch when they care (HEX-12).
+    A subclass of :class:`APIError` with its own stable ``error_code`` so
+    callers and adapters can distinguish a missing resource from an upstream
+    transport failure (HEX-12).
     """
 
     error_code = ERROR_CODE_PROJECT_NOT_FOUND

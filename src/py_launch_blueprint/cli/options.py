@@ -38,16 +38,16 @@ from py_launch_blueprint.cli.context import (
     AppContext,
     maybe_show_first_run_hint,
 )
+from py_launch_blueprint.cli.exit_codes import ExitCode, exit_code_for_error
 from py_launch_blueprint.cli.output import OutputMode, Renderer
-from py_launch_blueprint.core import paths
-from py_launch_blueprint.core.errors import (
+from py_launch_blueprint.core import (
     ERROR_CODE_INTERRUPT,
     ERROR_CODE_UNEXPECTED,
+    LOG_LEVELS,
     ConfigError,
-    ExitCode,
     PyError,
+    paths,
 )
-from py_launch_blueprint.core.logging import LOG_LEVELS
 
 _OUTPUT_CHOICES = [mode.value for mode in OutputMode]
 
@@ -188,10 +188,11 @@ def global_options[F: Callable[..., Any]](func: F) -> F:
                 no_input=no_input,
             )
         except PyError as exc:
+            code = exit_code_for_error(exc)
             _fallback_renderer(output_mode, json_mode, no_color).error(
-                exc.message, exc.exit_code, error_code=exc.error_code, hint=exc.hint
+                exc.message, code, error_code=exc.error_code, hint=exc.hint
             )
-            raise SystemExit(int(exc.exit_code)) from exc
+            raise SystemExit(int(code)) from exc
         except Exception as exc:
             # Unexpected failure while building the context (renderer,
             # logging, paths setup) follows the same contract as any other
@@ -208,10 +209,11 @@ def global_options[F: Callable[..., Any]](func: F) -> F:
             maybe_show_first_run_hint(app)
             return func(app, *args, **kwargs)
         except PyError as exc:
+            code = exit_code_for_error(exc)
             app.renderer.error(
-                exc.message, exc.exit_code, error_code=exc.error_code, hint=exc.hint
+                exc.message, code, error_code=exc.error_code, hint=exc.hint
             )
-            raise SystemExit(int(exc.exit_code)) from exc
+            raise SystemExit(int(code)) from exc
         except KeyboardInterrupt:
             app.renderer.error(
                 "Interrupted.", ExitCode.INTERRUPT, error_code=ERROR_CODE_INTERRUPT

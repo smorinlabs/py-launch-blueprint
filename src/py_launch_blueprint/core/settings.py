@@ -25,16 +25,38 @@ schema: the loader validates files against it, and ``config set``/``config
 get`` operate on **dotted keys** (e.g. ``logging.level``) resolved against it.
 
 Secrets are deliberately *not* part of this schema — the token is supplied via
-``--token`` or ``$PLBP_TOKEN`` only, never written to the config file.
+explicit override or ``$PLBP_TOKEN`` only, never written to the config file.
 """
 
+import logging
 from typing import Any, Literal
 
 from pydantic import BaseModel, ValidationError
 
 from py_launch_blueprint.core.errors import ConfigError
 
+__all__ = [
+    "LOG_LEVELS",
+    "LoggingSettings",
+    "OutputSettings",
+    "Settings",
+    "allowed_values",
+    "coerce_value",
+    "parse_key",
+    "settings_from_layers",
+    "writable_keys",
+]
+
 _Level = Literal["debug", "info", "warning", "error", "critical"]
+
+#: Standard log level names -> stdlib logging integer levels.
+LOG_LEVELS: dict[str, int] = {
+    "debug": logging.DEBUG,
+    "info": logging.INFO,
+    "warning": logging.WARNING,
+    "error": logging.ERROR,
+    "critical": logging.CRITICAL,
+}
 
 
 class OutputSettings(BaseModel):

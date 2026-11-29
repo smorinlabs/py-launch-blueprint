@@ -526,6 +526,41 @@ wheels = [
 ]
 
 [[package]]
+name = "griffe"
+version = "2.4.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "griffecli" },
+    { name = "griffelib" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/33/a4/be055b9ced02e39ac0ab85960e0ed3d8c6017c03e90965e77ff276684418/griffe-2.4.1.tar.gz", hash = "sha256:766123e26ec35b2ead63202e9e43ec309d876085d571b7df288256cd6fe4a3ef", size = 450805, upload-time = "2026-10-22T11:20:02.532Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/29/93/67a1814b4b13e9a5cc02510dbfa1d3937603140192a701c96d861b272611/griffe-2.4.1-py3-none-any.whl", hash = "sha256:ca58ccdb1d8590ad062fad837a875dd704f94acf7a0104795a098a991ceaf728", size = 5100, upload-time = "2026-10-22T11:19:58.365Z" },
+]
+
+[[package]]
+name = "griffecli"
+version = "2.4.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "colorama" },
+    { name = "griffelib" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/c9/8e/d3130e17ae27c900f8f76c96ceb2f02edfe0c7db0366b49e033f81ff81d7/griffecli-2.4.1.tar.gz", hash = "sha256:6db9acad984990b08c833ab5ec73d5a604e317b2290074d04c91ca9e52d35a7b", size = 61762, upload-time = "2026-10-22T11:20:01.054Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/3f/dc/5cdbbbfd1a9e8c0e9b6b8b6e6d839e67f82cb138b77cf74856e5b80527de/griffecli-2.4.1-py3-none-any.whl", hash = "sha256:1678938e7b75a0aa34d3e408d550707a192f5297c3005aa0f92660648c30bc0a", size = 11774, upload-time = "2026-10-22T11:19:57.134Z" },
+]
+
+[[package]]
+name = "griffelib"
+version = "2.4.1"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/36/e2/0f5d8ed08766bc6dcd3eebf5a6623d83cbca33a6e4c90aef57156ce745ad/griffelib-2.4.1.tar.gz", hash = "sha256:40c028dd2e623f464423f0e11e3c553158f1cf4f1368239a370534d73e1407ff", size = 245153, upload-time = "2026-10-22T11:20:03.705Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/de/02/1156d5f5307f573b901b14373848b84e69ca6cab09169b8cc97d16a181f9/griffelib-2.4.1-py3-none-any.whl", hash = "sha256:76bc562f936ad1ce198d2cf6d0731bd5c92a7d934b69ef828ef22ee0ffdb62ce", size = 172983, upload-time = "2026-10-22T11:19:59.843Z" },
+]
+
+[[package]]
 name = "grimp"
 version = "3.17"
 source = { registry = "https://pypi.org/simple" }
@@ -1536,15 +1571,42 @@ name = "py-launch-blueprint"
 version = "4.2.0"
 source = { editable = "." }
 dependencies = [
-    { name = "click" },
     { name = "pydantic" },
+]
+
+[package.optional-dependencies]
+all = [
+    { name = "click" },
+    { name = "fastapi" },
+    { name = "fastapi-pagination" },
+    { name = "opentelemetry-exporter-otlp" },
+    { name = "opentelemetry-instrumentation-fastapi" },
+    { name = "opentelemetry-sdk" },
+    { name = "prometheus-fastapi-instrumentator" },
+    { name = "pydantic-settings" },
+    { name = "requests" },
+    { name = "rich" },
+    { name = "slowapi" },
+    { name = "structlog" },
+    { name = "tomli-w" },
+    { name = "uvicorn", extra = ["standard"] },
+]
+cli = [
+    { name = "click" },
     { name = "requests" },
     { name = "rich" },
     { name = "structlog" },
     { name = "tomli-w" },
 ]
-
-[package.optional-dependencies]
+config = [
+    { name = "tomli-w" },
+]
+http = [
+    { name = "requests" },
+]
+logging = [
+    { name = "structlog" },
+]
 otel = [
     { name = "opentelemetry-exporter-otlp" },
     { name = "opentelemetry-instrumentation-fastapi" },
@@ -1555,7 +1617,9 @@ web = [
     { name = "fastapi-pagination" },
     { name = "prometheus-fastapi-instrumentator" },
     { name = "pydantic-settings" },
+    { name = "requests" },
     { name = "slowapi" },
+    { name = "structlog" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -1565,6 +1629,7 @@ dev = [
     { name = "codespell" },
     { name = "cogapp" },
     { name = "editorconfig-checker" },
+    { name = "griffe" },
     { name = "httpx" },
     { name = "hypothesis" },
     { name = "import-linter" },
@@ -1600,23 +1665,42 @@ docs = [
 
 [package.metadata]
 requires-dist = [
-    { name = "click", specifier = ">=8.1.0" },
+    { name = "click", marker = "extra == 'all'", specifier = ">=8.1.0" },
+    { name = "click", marker = "extra == 'cli'", specifier = ">=8.1.0" },
+    { name = "fastapi", marker = "extra == 'all'", specifier = ">=0.110.0" },
     { name = "fastapi", marker = "extra == 'web'", specifier = ">=0.110.0" },
+    { name = "fastapi-pagination", marker = "extra == 'all'", specifier = ">=0.12.26" },
     { name = "fastapi-pagination", marker = "extra == 'web'", specifier = ">=0.12.26" },
+    { name = "opentelemetry-exporter-otlp", marker = "extra == 'all'", specifier = ">=1.27.0" },
     { name = "opentelemetry-exporter-otlp", marker = "extra == 'otel'", specifier = ">=1.27.0" },
+    { name = "opentelemetry-instrumentation-fastapi", marker = "extra == 'all'", specifier = ">=0.48b0" },
     { name = "opentelemetry-instrumentation-fastapi", marker = "extra == 'otel'", specifier = ">=0.48b0" },
+    { name = "opentelemetry-sdk", marker = "extra == 'all'", specifier = ">=1.27.0" },
     { name = "opentelemetry-sdk", marker = "extra == 'otel'", specifier = ">=1.27.0" },
+    { name = "prometheus-fastapi-instrumentator", marker = "extra == 'all'", specifier = ">=7.0.0" },
     { name = "prometheus-fastapi-instrumentator", marker = "extra == 'web'", specifier = ">=7.0.0" },
     { name = "pydantic", specifier = ">=2.0.0" },
+    { name = "pydantic-settings", marker = "extra == 'all'", specifier = ">=2.4.0" },
     { name = "pydantic-settings", marker = "extra == 'web'", specifier = ">=2.4.0" },
-    { name = "requests", specifier = ">=2.31.0" },
-    { name = "rich", specifier = ">=13.0.0" },
+    { name = "requests", marker = "extra == 'all'", specifier = ">=2.31.0" },
+    { name = "requests", marker = "extra == 'cli'", specifier = ">=2.31.0" },
+    { name = "requests", marker = "extra == 'http'", specifier = ">=2.31.0" },
+    { name = "requests", marker = "extra == 'web'", specifier = ">=2.31.0" },
+    { name = "rich", marker = "extra == 'all'", specifier = ">=13.0.0" },
+    { name = "rich", marker = "extra == 'cli'", specifier = ">=13.0.0" },
+    { name = "slowapi", marker = "extra == 'all'", specifier = ">=0.1.9" },
     { name = "slowapi", marker = "extra == 'web'", specifier = ">=0.1.9" },
-    { name = "structlog", specifier = ">=24.1.0" },
-    { name = "tomli-w", specifier = ">=1.0.0" },
+    { name = "structlog", marker = "extra == 'all'", specifier = ">=24.1.0" },
+    { name = "structlog", marker = "extra == 'cli'", specifier = ">=24.1.0" },
+    { name = "structlog", marker = "extra == 'logging'", specifier = ">=24.1.0" },
+    { name = "structlog", marker = "extra == 'web'", specifier = ">=24.1.0" },
+    { name = "tomli-w", marker = "extra == 'all'", specifier = ">=1.0.0" },
+    { name = "tomli-w", marker = "extra == 'cli'", specifier = ">=1.0.0" },
+    { name = "tomli-w", marker = "extra == 'config'", specifier = ">=1.0.0" },
+    { name = "uvicorn", extras = ["standard"], marker = "extra == 'all'", specifier = ">=0.29.0" },
     { name = "uvicorn", extras = ["standard"], marker = "extra == 'web'", specifier = ">=0.29.0" },
 ]
-provides-extras = ["web", "otel"]
+provides-extras = ["http", "config", "logging", "cli", "web", "otel", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1624,6 +1708,7 @@ dev = [
     { name = "codespell", specifier = ">=2.4.0" },
     { name = "cogapp" },
     { name = "editorconfig-checker", specifier = ">=3.0.0" },
+    { name = "griffe", specifier = ">=1.0" },
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "hypothesis", specifier = ">=6.100" },
     { name = "import-linter", specifier = ">=2.0" },

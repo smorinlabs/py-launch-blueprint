@@ -37,7 +37,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from py_launch_blueprint.core.errors import (
+from py_launch_blueprint.core import (
     APIError,
     AuthError,
     ConfigError,
@@ -45,7 +45,7 @@ from py_launch_blueprint.core.errors import (
     PyError,
     WorkspaceNotFoundError,
 )
-from py_launch_blueprint.core.logging import get_logger
+from py_launch_blueprint.logging import get_logger
 
 log = get_logger(__name__)
 
@@ -136,7 +136,7 @@ def install_problem_handlers(app: FastAPI) -> None:
     @app.exception_handler(PyError)
     async def handle_py_error(request: Request, exc: PyError) -> JSONResponse:
         status_code = ERROR_STATUS.get(type(exc), 500)
-        log.warning("request_failed", error=exc.message, exit_code=int(exc.exit_code))
+        log.warning("request_failed", error=exc.message, error_code=exc.error_code)
         # SEC-4: a bare APIError relays the upstream provider's raw error text —
         # which can include the constructed upstream URL (via str(exc) in the
         # adapter's _extract_error) — so it is NOT surfaced to web clients; the

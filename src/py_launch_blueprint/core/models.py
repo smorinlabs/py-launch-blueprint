@@ -17,58 +17,31 @@
 # IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 # CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-"""Result models — the single source of truth for every command's output.
+"""Pure domain and result models — the shared data contract across adapters.
 
-Each command returns one of these Pydantic models. The CLI renderer turns the
-*same* object into human text, JSON, or Markdown; the future web service will
-return it as a JSON response. Because the model is the contract, the JSON
-representation of every command is defined here, in one place.
+Every model here is a plain Pydantic :class:`~pydantic.BaseModel` with zero
+terminal, Rich, or web-framework presentation concerns (ADR 0020). Driving
+adapters own how these models render:
 
-To add a new result type: subclass :class:`CLIResult` and implement
-``table_columns``/``table_rows`` (used by the human and Markdown renderers).
-JSON rendering is automatic via Pydantic's ``model_dump_json``.
+* The CLI maps models to text/Markdown tables in ``cli/renderers.py`` and
+  serializes JSON via ``model_dump_json``.
+* The web service returns them directly as JSON / OpenAPI response schemas.
 """
 
-from pathlib import Path
-from typing import Literal, override
+from typing import Literal
 
 from pydantic import BaseModel
 
-from py_launch_blueprint.core.format import rich_link
-
-
-class CLIResult(BaseModel):
-    """Base class for renderable command results.
-
-    Subclasses describe how they tabulate for the human/Markdown renderers.
-    The JSON renderer ignores these helpers and serializes the model fields.
-    """
-
-    def table_title(self) -> str | None:
-        """Optional heading shown above the table (human/Markdown)."""
-        return None
-
-    def table_columns(self) -> list[str]:
-        """Column headers. Empty means "no table" (renderer falls back to note)."""
-        return []
-
-    def table_rows(self) -> list[list[str]]:
-        """Row cells as strings, aligned with :meth:`table_columns`."""
-        return []
-
-    def table_rows_rich(self) -> list[list[str]]:
-        """Row cells for the *text* renderer only — may carry rich markup.
-
-        Override to add terminal niceties (OSC-8 hyperlinks via
-        :func:`core.format.rich_link`, relative times via
-        :func:`core.format.relative_time`). Defaults to :meth:`table_rows`;
-        Markdown and JSON always use the plain representations.
-        """
-        return self.table_rows()
-
-    def human_note(self) -> str | None:
-        """Optional plain message shown when there is nothing tabular to show."""
-        return None
+__all__ = [
+    "CheckStatus",
+    "ConfigPath",
+    "ConfigValue",
+    "DiagnosticsBundle",
+    "DoctorCheck",
+    "DoctorReport",
+    "Project",
+    "ProjectList",
+]
 
 
 class Project(BaseModel):
@@ -79,67 +52,25 @@ class Project(BaseModel):
     workspace: str | None = None
 
 
-class ProjectList(CLIResult):
+class ProjectList(BaseModel):
     """A collection of projects."""
 
     projects: list[Project]
 
-    @override
-    def table_title(self) -> str | None:
-        return f"Projects ({len(self.projects)})"
 
-    @override
-    def table_columns(self) -> list[str]:
-        return ["Name", "Workspace", "ID"]
-
-    @override
-    def table_rows(self) -> list[list[str]]:
-        return [[p.name, p.workspace or "-", p.id] for p in self.projects]
-
-    @override
-    def human_note(self) -> str | None:
-        return "No projects found." if not self.projects else None
-
-
-class ConfigValue(CLIResult):
+class ConfigValue(BaseModel):
     """A single resolved configuration value and where it came from."""
 
     key: str
     value: str | None = None
     source: str | None = None
 
-    @override
-    def table_columns(self) -> list[str]:
-        return ["Key", "Value", "Source"]
 
-    @override
-    def table_rows(self) -> list[list[str]]:
-        return [
-            [self.key, self.value if self.value is not None else "", self.source or "-"]
-        ]
-
-
-class ConfigPath(CLIResult):
+class ConfigPath(BaseModel):
     """The location of the config file and whether it exists on disk."""
 
     path: str
     exists: bool
-
-    @override
-    def table_columns(self) -> list[str]:
-        return ["Config path", "Exists"]
-
-    @override
-    def table_rows(self) -> list[list[str]]:
-        return [[self.path, "yes" if self.exists else "no"]]
-
-    @override
-    def table_rows_rich(self) -> list[list[str]]:
-        try:
-            uri = Path(self.path).as_uri()
-        except ValueError:  # relative path — no sensible file:// form
-            return self.table_rows()
-        return [[rich_link(self.path, uri), "yes" if self.exists else "no"]]
 
 
 type CheckStatus = Literal["ok", "warn", "error"]
@@ -153,29 +84,18 @@ class DoctorCheck(BaseModel):
     detail: str
 
 
-class DoctorReport(CLIResult):
-    """Aggregated diagnostics for `plbp doctor`."""
+class DoctorReport(BaseModel):
+    """Aggregated environment and configuration diagnostics."""
 
     checks: list[DoctorCheck]
 
-    @override
-    def table_title(self) -> str | None:
-        return "Diagnostics"
-
-    @override
-    def table_columns(self) -> list[str]:
-        return ["Check", "Status", "Detail"]
-
-    @override
-    def table_rows(self) -> list[list[str]]:
-        return [[c.name, c.status, c.detail] for c in self.checks]
-
     def has_error(self) -> bool:
+        """Return True when any diagnostic check failed with ``error``."""
         return any(c.status == "error" for c in self.checks)
 
 
-class DiagnosticsBundle(CLIResult):
-    """Redacted environment snapshot for bug reports (`doctor --bundle`).
+class DiagnosticsBundle(BaseModel):
+    """Redacted environment snapshot for issue reports.
 
     Everything a maintainer needs to reproduce a setup problem, nothing the
     user would regret pasting into a public issue: secrets are redacted at
@@ -195,30 +115,3 @@ class DiagnosticsBundle(CLIResult):
     token_source: str | None
     env: dict[str, str]
     log_file: str
-
-    @override
-    def table_title(self) -> str | None:
-        return "Diagnostics bundle"
-
-    @override
-    def table_columns(self) -> list[str]:
-        return ["Field", "Value"]
-
-    @override
-    def table_rows(self) -> list[list[str]]:
-        ok = sum(1 for c in self.checks if c.status == "ok")
-        warn = sum(1 for c in self.checks if c.status == "warn")
-        error = sum(1 for c in self.checks if c.status == "error")
-        token = f"present ({self.token_source})" if self.token_present else "absent"
-        return [
-            ["version", self.version],
-            ["python", self.python],
-            ["platform", self.platform],
-            ["checks", f"{ok} ok / {warn} warn / {error} error"],
-            ["config path", self.config_path],
-            ["config exists", "yes" if self.config_exists else "no"],
-            ["loaded configs", ", ".join(self.loaded_paths) or "-"],
-            ["token", token],
-            ["env", ", ".join(sorted(self.env)) or "-"],
-            ["log file", self.log_file],
-        ]
