@@ -102,8 +102,8 @@ all = [
 dev = [
   "pytest>=7.0.0",
   "pytest-cov>=4.1.0",
-  "ty>=0.0.1a16",        # per ADR-03 (pre-1.0; bump as needed)
-  "ruff>=0.1.0",
+  "ty>=0.0.110",        # per ADR-03 (pre-1.0; bump as needed)
+  "ruff>=0.17.6",
   "httpx>=0.27.0",       # fastapi TestClient transport (tests/web; web extra)
   "schemathesis>=4.0.0", # WEB-50 contract fuzzing from the OpenAPI schema
   "types-requests",
