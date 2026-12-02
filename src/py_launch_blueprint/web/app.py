@@ -33,7 +33,7 @@ or the Dockerfile::
 """
 
 import platform
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import Literal
 
@@ -84,7 +84,7 @@ def _operation_id(route: APIRoute) -> str:
 
 
 @asynccontextmanager
-async def _lifespan(app: FastAPI) -> AsyncIterator[None]:
+async def _lifespan(app: FastAPI) -> AsyncGenerator[None]:
     """Load config once for the app's lifetime (logging is set in create_app)."""
     app.state.config = load_config()
     log.info("web_startup", version=VERSION)

@@ -126,7 +126,7 @@ class IdempotencyMiddleware(BaseHTTPMiddleware):
         # declared (narrower) type, hence the suppression.
         chunks = [
             chunk
-            async for chunk in response.body_iterator  # ty: ignore[unresolved-attribute]
+            async for chunk in response.body_iterator  # ty: ignore[missing-attribute]
         ]
         body = b"".join(chunks)
         rebuilt = Response(content=body, status_code=response.status_code)

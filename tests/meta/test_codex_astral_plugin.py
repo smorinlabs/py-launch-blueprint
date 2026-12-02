@@ -55,9 +55,7 @@ def test_astral_codex_plugin_manifest_adapts_official_astral_skills() -> None:
 
     assert manifest["name"] == "astral"
     assert manifest["author"] == {"name": "Astral", "url": "https://astral.sh"}
-    assert manifest["repository"] == (
-        "https://github.com/astral-sh/claude-code-plugins"
-    )
+    assert manifest["repository"] == "https://github.com/astral-sh/agent-plugins"
     assert manifest["skills"] == "./skills/"
     assert manifest["license"] == "MIT"
     assert "mcpServers" not in manifest

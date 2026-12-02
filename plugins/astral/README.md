@@ -7,7 +7,7 @@ the repo-local marketplace entry at `.agents/plugins/marketplace.json`.
 
 - `.codex-plugin/plugin.json` declares the Codex plugin metadata.
 - `skills/uv/SKILL.md`, `skills/ruff/SKILL.md`, and `skills/ty/SKILL.md` are
-  copied from `astral-sh/claude-code-plugins`.
+  copied from `astral-sh/agent-plugins`.
 - `LICENSE-APACHE` and `LICENSE-MIT` are copied from the same upstream repo.
 
 The skill files are copied rather than symlinked because the upstream Astral

@@ -7,7 +7,7 @@
     "url": "https://astral.sh"
   },
   "homepage": "https://astral.sh",
-  "repository": "https://github.com/astral-sh/claude-code-plugins",
+  "repository": "https://github.com/astral-sh/agent-plugins",
   "license": "MIT",
   "keywords": [
     "python",
@@ -24,7 +24,7 @@
   "interface": {
     "displayName": "Astral",
     "shortDescription": "Use Astral's uv, ruff, and ty guidance in Codex.",
-    "longDescription": "Repo-local Codex adapter for Astral's official Claude Code skills for uv, ruff, and ty. The skill text is copied from astral-sh/claude-code-plugins so this repo can expose equivalent Python tooling guidance to Codex.",
+    "longDescription": "Repo-local Codex adapter for Astral's official Python tooling skills for uv, ruff, and ty. The skill text is copied from astral-sh/agent-plugins so this repo can expose equivalent Python tooling guidance to Codex by default.",
     "developerName": "Astral",
     "category": "Development",
     "capabilities": [

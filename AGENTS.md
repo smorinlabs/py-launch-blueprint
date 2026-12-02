@@ -210,11 +210,11 @@ are what tooling can't check:
 Python code intelligence for Claude Code comes from the **official Astral
 plugin** (`astral@astral-sh`), enabled by default for this repo in
 `.claude/settings.json` (which also registers the `astral-sh` marketplace,
-`github.com/astral-sh/claude-code-plugins`). The plugin ships a `ty` language
+`github.com/astral-sh/agent-plugins`). The plugin ships a `ty` language
 server (`uvx ty@latest server`) plus `/astral:` skills for uv, ty, and ruff.
 
-Codex does not have an official Astral plugin marketplace entry. This repo
-therefore carries a repo-local Codex adapter:
+For zero-setup Codex onboarding (without requiring users to add the upstream
+marketplace manually), this repo also carries a repo-local Codex adapter:
 `.agents/plugins/marketplace.json` registers `astral@py-launch-blueprint`
 from `plugins/astral` with `INSTALLED_BY_DEFAULT`. The adapter is skill-only:
 it vendors Astral's upstream `uv`, `ruff`, and `ty` `SKILL.md` files plus the

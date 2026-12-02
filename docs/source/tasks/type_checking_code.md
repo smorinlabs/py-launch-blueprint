@@ -71,7 +71,7 @@ To set up Pyright for your project, follow these steps:
 
    ```python
       # ty (rule-specific) — also honors plain `# type: ignore`
-      x = something()  # ty: ignore[unresolved-attribute]
+      x = something()  # ty: ignore[missing-attribute]
 
       # pyright
       x = something()  # pyright: ignore
