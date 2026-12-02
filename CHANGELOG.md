@@ -1,5 +1,27 @@
 # Changelog
 
+## [5.0.0](https://github.com/smorinlabs/py-launch-blueprint/compare/v4.2.0...v5.0.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** Bare pip install py-launch-blueprint now installs only pydantic (base library). Install py-launch-blueprint[cli] for the plbp CLI, [http] for the live Py API adapter, [config] for TOML writes, and [logging] for structlog. CLIResult, rich_link, ExitCode, core/format.py, and core/logging.py moved out of py_launch_blueprint.core.
+
+### Features
+
+* **core:** isolate core library with minimal base deps and enforcement ([b3b102b](https://github.com/smorinlabs/py-launch-blueprint/commit/b3b102bcc5aa93574aa103e159511cfaa3fd0a67))
+
+
+### Bug Fixes
+
+* **checks:** harden api compat checks and per-module dep enforcement ([15d9f4e](https://github.com/smorinlabs/py-launch-blueprint/commit/15d9f4e6b75e55829e4560b301f380acbea147de))
+* **typing:** replace Any return types on lazy loaders ([4d98aab](https://github.com/smorinlabs/py-launch-blueprint/commit/4d98aab8f8a6940836150d4f852ec64533e8274e))
+
+
+### Dependencies
+
+* **deps:** update astral tooling to uv 0.13.12, ruff 0.17.6, and ty 1.0.0 ([41e19a3](https://github.com/smorinlabs/py-launch-blueprint/commit/41e19a3aa3829d39c28a04ab59fe6460816a2372))
+
 ## [4.2.0](https://github.com/smorinlabs/py-launch-blueprint/compare/v4.1.0...v4.2.0) (2026-11-26)
 
 
