@@ -127,7 +127,7 @@ def declare_problem_responses(app: FastAPI) -> None:
         app.openapi_schema = schema
         return schema
 
-    app.openapi = openapi_with_problems  # ty: ignore[invalid-assignment]
+    app.openapi = openapi_with_problems
 
 
 def install_problem_handlers(app: FastAPI) -> None:

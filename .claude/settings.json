@@ -3,7 +3,7 @@
     "astral-sh": {
       "source": {
         "source": "github",
-        "repo": "astral-sh/claude-code-plugins"
+        "repo": "astral-sh/agent-plugins"
       }
     }
   },
