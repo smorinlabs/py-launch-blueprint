@@ -29,7 +29,13 @@ concurrency:
 jobs:
   repository-visibility:
     name: inspect repository visibility
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    # Skip runner startup on private PR/push events (saves 1 billed min/run on
+    # unlicensed private repos); schedule still checks via API because scheduled
+    # payloads do not always reflect recent visibility changes.
+    if: >-
+      github.event_name == 'schedule' ||
+      github.event.repository.visibility == 'public'
+    runs-on: ${{ vars.RUNNER_SLIM || 'ubuntu-slim' }}
     permissions:
       contents: read
     outputs:

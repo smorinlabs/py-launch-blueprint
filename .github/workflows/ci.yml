@@ -1,10 +1,13 @@
-# CI/CD - per-job split (ITM-024 hardening + ITM-025 lint + ITM-026 ty +
-# ITM-030 matrix). Hygiene tools live in their own workflows (ITM-011/014/017).
+# CI/CD - consolidated, surface-gated pipeline with Pattern C observability.
 #
 # WL-001/WL-002: tool versions come from uv.lock (`uv sync --locked` +
 # `uv run --no-sync`), never floating `uvx` — CI matches local hooks exactly.
-# WL-006/WL-019: `changes` gates the heavy jobs on docs-only PRs; `ci-ok` is
-# the single required status for branch protection (skipped jobs count as ok).
+# WL-006/WL-019: `changes` (ubuntu-slim) gates downstream jobs by surface;
+# `ci-ok` (ubuntu-slim) is the single aggregate status check (skipped jobs
+# count as success). Pattern C logging keeps annotating/heavy tools as distinct
+# non-short-circuiting steps (`!cancelled()`), batches fast read-only hygiene
+# checks through `scripts/ci-run-parallel.sh`, and writes one unified Markdown
+# scoreboard per job via `scripts/ci_step_summary.py`.
 
 name: CI/CD
 
@@ -13,6 +16,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   # The merge queue emits merge_group (not pull_request) for its speculative
   # merge — without this trigger the ci-ok required check never reports and
   # every queue entry deadlocks at "Expected".
@@ -25,57 +29,157 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # WL-019 - detect whether the diff touches anything beyond docs/prose, so
-  # the expensive jobs (test matrix, typecheck, build) skip on docs-only PRs.
-  # Shell-based (same pattern as large-file-guard) - no third-party action.
-  # On push to main everything always runs. P12 adds two outputs:
-  # - release: a release-please PR whose diff is only the version bump and
-  #   changelog. Those commits already passed CI on main, so only build-smoke
-  #   (the version is a packaging input) re-runs; the merge queue still runs
-  #   everything on merge_group.
-  # - release_tooling: the release generator or its inputs changed, so
-  #   release-generation runs. Every other PR skips it.
-  # Skipped jobs count as success for ci-ok, the required check.
+  # Tier-0 fail-closed surface detector on ubuntu-slim (0.333x billing rate).
+  # Outputs:
+  # - code/core/cli/web/logging/meta: code & test surfaces
+  # - container/packaging/removable: heavyweight verification surfaces
+  # - docs/workflows/release/release_tooling/ci_full: lifecycle & fast paths
+  # - test_matrix: JSON matrix for `test` so skipped OS legs never boot a VM
   changes:
     name: changes
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    runs-on: ${{ vars.RUNNER_SLIM || 'ubuntu-slim' }}
     permissions:
       contents: read
     outputs:
       code: ${{ steps.detect.outputs.code }}
+      core: ${{ steps.detect.outputs.core }}
+      cli: ${{ steps.detect.outputs.cli }}
+      web: ${{ steps.detect.outputs.web }}
+      logging: ${{ steps.detect.outputs.logging }}
+      meta: ${{ steps.detect.outputs.meta }}
+      container: ${{ steps.detect.outputs.container }}
+      packaging: ${{ steps.detect.outputs.packaging }}
+      removable: ${{ steps.detect.outputs.removable }}
+      docs: ${{ steps.detect.outputs.docs }}
+      workflows: ${{ steps.detect.outputs.workflows }}
       release: ${{ steps.detect.outputs.release }}
       release_tooling: ${{ steps.detect.outputs.release_tooling }}
+      ci_full: ${{ steps.detect.outputs.ci_full }}
+      test_matrix: ${{ steps.detect.outputs.test_matrix }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 0  # need the PR base to diff against
-      - name: Detect code changes
+          fetch-depth: 0  # need base commit for diff range
+          persist-credentials: false
+      - name: Detect changed surfaces
         id: detect
         env:
           EVENT_NAME: ${{ github.event_name }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: >-
+            ${{
+              github.event.pull_request.base.sha ||
+              github.event.merge_group.base_sha ||
+              github.event.before
+            }}
           # Branch names are untrusted input: pass them via env, never inline.
           HEAD_REF: ${{ github.head_ref }}
           HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
           REPOSITORY: ${{ github.repository }}
+          HAS_CI_FULL: >-
+            ${{ contains(github.event.pull_request.labels.*.name, 'ci:full') }}
+          CI_PR_MODE: ${{ vars.CI_PR_MODE }}
+          CI_PR_OS_MATRIX: ${{ vars.CI_PR_OS_MATRIX }}
         run: |
           set -euo pipefail
+          FULL_MATRIX='{"include":[{"os":"ubuntu","python-version":"3.13"},{"os":"macos","python-version":"3.13"},{"os":"windows","python-version":"3.13"},{"os":"ubuntu","python-version":"3.14"}]}'
+          LINUX_MATRIX='{"include":[{"os":"ubuntu","python-version":"3.13"}]}'
+
+          code=false core=false cli=false web=false logging=false meta=false
+          container=false packaging=false removable=false
+          docs=false workflows=false release=false release_tooling=false
+          ci_full=false
+
+          set_all_full() {
+            code=true core=true cli=true web=true logging=true meta=true
+            container=true packaging=true removable=true
+            docs=true workflows=true release=false release_tooling=true
+            ci_full=true
+          }
+
           emit() {
+            local matrix="$FULL_MATRIX"
+            if [ "${EVENT_NAME}" = "pull_request" ] && [ "$ci_full" != "true" ]; then
+              if [ "$code" != "true" ] || [ "${CI_PR_OS_MATRIX:-}" = "linux-only" ]; then
+                matrix="$LINUX_MATRIX"
+              fi
+            fi
             {
-              echo "code=$1"
-              echo "release=$2"
-              echo "release_tooling=$3"
+              echo "code=$code"
+              echo "core=$core"
+              echo "cli=$cli"
+              echo "web=$web"
+              echo "logging=$logging"
+              echo "meta=$meta"
+              echo "container=$container"
+              echo "packaging=$packaging"
+              echo "removable=$removable"
+              echo "docs=$docs"
+              echo "workflows=$workflows"
+              echo "release=$release"
+              echo "release_tooling=$release_tooling"
+              echo "ci_full=$ci_full"
+              echo "test_matrix=$matrix"
             } >> "$GITHUB_OUTPUT"
           }
+
+          is_strict_docs_only() {
+            local files="$1"
+            [ -n "$files" ] || return 1
+            local f
+            while IFS= read -r f; do
+              [ -n "$f" ] || continue
+              case "$f" in
+                README.md|docs/api/openapi.json) return 1 ;;
+                docs/*|assets/*|.vscode/*|.cursor/*|.windsurf/*|*.md|LICENSE|.github/ISSUE_TEMPLATE/*|.contributors.jsonl) ;;
+                *) return 1 ;;
+              esac
+            done <<< "$files"
+            return 0
+          }
+
+          # Non-PR events (merge_group / push to main): allow strictly docs-only
+          # fast path when BASE_SHA is valid; fail closed to 100% FULL otherwise.
           if [ "${EVENT_NAME}" != "pull_request" ]; then
-            emit true false true
+            if [ -n "${BASE_SHA}" ] \
+                && [ "${BASE_SHA}" != "0000000000000000000000000000000000000000" ] \
+                && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+              changed="$(git diff --no-renames --name-only "${BASE_SHA}...HEAD")"
+              if is_strict_docs_only "$changed"; then
+                docs=true
+                emit
+                echo "INFO: ${EVENT_NAME} strictly docs-only diff - skipping heavy jobs"
+                exit 0
+              fi
+            fi
+            set_all_full
+            emit
             echo "INFO: ${EVENT_NAME} event - running all jobs"
             exit 0
           fi
-          changed="$(git diff --name-only "${BASE_SHA}...HEAD")"
-          # No `grep -q` below: it exits on the first match, the writer gets
-          # SIGPIPE, and under pipefail a found match reads as "no match".
-          # `grep ... >/dev/null` consumes the whole stream.
+
+          # Explicit PR full-run overrides (`ci:full` label or repo var).
+          if [ "${HAS_CI_FULL:-}" = "true" ] || [ "${CI_PR_MODE:-}" = "full" ]; then
+            set_all_full
+            emit
+            echo "INFO: full PR override active - running all jobs"
+            exit 0
+          fi
+
+          if [ -z "${BASE_SHA}" ] \
+              || ! git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            set_all_full
+            emit
+            echo "INFO: base SHA unavailable - failing closed to all jobs"
+            exit 0
+          fi
+
+          changed="$(git diff --no-renames --name-only "${BASE_SHA}...HEAD")"
+          if [ -z "$changed" ]; then
+            set_all_full
+            emit
+            echo "INFO: empty diff - failing closed to all jobs"
+            exit 0
+          fi
 
           # Release-please fast path: same-repo release-please branch AND a
           # diff that is only the manifest, CHANGELOG.md, and the version
@@ -94,14 +198,12 @@ jobs:
               | sed -nE "$ver")" || return 1
             new="$(sed -nE "$ver" .release-please-manifest.json)"
             [ -n "$old" ] && [ -n "$new" ] && [ "$old" != "$new" ] || return 1
-            # The manifest may differ from base only in the "." version.
             local strip base_manifest head_manifest
             strip='s/"\.": *"[^"]+"/".": ""/'
             base_manifest="$(git show "${BASE_SHA}:.release-please-manifest.json" \
               | sed -E "$strip")" || return 1
             head_manifest="$(sed -E "$strip" .release-please-manifest.json)"
             [ "$head_manifest" = "$base_manifest" ] || return 1
-            # Every changed pyproject.toml / uv.lock line must be the bump.
             if git diff -U0 "${BASE_SHA}...HEAD" -- pyproject.toml uv.lock \
                 | grep -E '^[+-]' | grep -vE '^(\+\+\+|---) ' \
                 | grep -vxF -e "-version = \"${old}\"" -e "+version = \"${new}\"" \
@@ -110,7 +212,10 @@ jobs:
             fi
           }
           if release_only; then
-            emit false true false
+            release=true
+            packaging=true
+            docs=true
+            emit
             echo "INFO: release-please version bump - skipping heavy jobs"
             exit 0
           fi
@@ -121,79 +226,211 @@ jobs:
           tooling="$tooling|^tests/release/|^package\.json$|^bun\.lock$"
           tooling="$tooling|^\.bun-version$|^release-please-config\.json$"
           tooling="$tooling|^\.github/workflows/ci\.yml$"
-          release_tooling=false
           if printf '%s\n' "$changed" | grep -E "$tooling" >/dev/null; then
             release_tooling=true
           fi
 
-          # Skip-list: paths that can never affect lint/types/tests/build.
-          # Anything NOT matching these patterns counts as a code change.
-          # README.md is markdown but NOT skippable: it's `project.readme`,
-          # a packaging input that build-smoke must validate (CodeRabbit).
-          skip='^docs/|^assets/|^\.vscode/|^\.cursor/|^\.windsurf|\.md$'
-          skip="$skip|^LICENSE$|^\.github/ISSUE_TEMPLATE/"
-          # .contributors.jsonl is contributors-please's generated ledger -
-          # bookkeeping only, so the weekly bot PR stays on the docs-only
-          # fast path now that its commits no longer carry [skip ci].
-          skip="$skip|^\.contributors\.jsonl$"
-          if printf '%s\n' "$changed" | grep -x 'README\.md' >/dev/null \
-              || printf '%s\n' "$changed" \
-              | grep -vE "$skip" \
-              | grep . >/dev/null; then
-            emit true false "$release_tooling"
-            echo "INFO: code paths changed - running all jobs" \
-              "(release_tooling=$release_tooling)"
-          else
-            emit false false "$release_tooling"
-            echo "INFO: docs-only diff - skipping heavy jobs"
-          fi
+          # Fail-closed surface classification: any path not matching a known
+          # narrow bucket flips every code & verification surface to true.
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            case "$path" in
+              # Special files inside docs/ or *.md that affect code/packaging
+              docs/api/openapi.json)
+                code=true; web=true; container=true; packaging=true; removable=true
+                ;;
+              README.md)
+                packaging=true; removable=true; container=true; docs=true
+                ;;
+              LICENSE)
+                packaging=true; removable=true; docs=true
+                ;;
+              # Strictly non-packaging docs / editor metadata
+              docs/*|assets/*|.vscode/*|.cursor/*|.windsurf/*|*.md|.github/ISSUE_TEMPLATE/*|.contributors.jsonl)
+                docs=true
+                ;;
+              # Narrow Python layer buckets (wildcard pkg dir for press safety)
+              src/*/cli/*|tests/cli/*)
+                code=true; cli=true; packaging=true; removable=true
+                ;;
+              src/*/web/*|tests/web/*|scripts/export_openapi.py)
+                code=true; web=true; container=true; packaging=true; removable=true
+                ;;
+              src/*/logging.py|tests/logging/*)
+                code=true; logging=true; container=true; packaging=true; removable=true
+                ;;
+              tests/core/*)
+                code=true; core=true; removable=true
+                ;;
+              # Container / packaging / removable scripts
+              Dockerfile|.dockerignore|scripts/publish_container.py)
+                container=true; meta=true
+                ;;
+              scripts/pack_check.py|examples/minimal.py)
+                packaging=true; removable=true
+                ;;
+              scripts/check-removable.sh)
+                removable=true
+                ;;
+              # Workflow changes (ci.yml itself fans out fully below)
+              .github/workflows/ci.yml)
+                code=true; core=true; cli=true; web=true; logging=true
+                meta=true; container=true; packaging=true; removable=true
+                workflows=true; docs=true
+                ;;
+              .github/workflows/*)
+                meta=true; workflows=true
+                ;;
+              # Repo meta-tests, scripts, hooks, tooling config (no OS matrix)
+              tests/meta/*|tests/test_guard.py|scripts/guard.sh|scripts/check-shell.sh|scripts/check-gitleaks.sh|scripts/ci-run-parallel.sh|scripts/ci_step_summary.py|scripts/install-*.sh|scripts/regen-bun-lock.*|scripts/reset_release_history.py|scripts/release*.cjs|scripts/run-release-tests.sh|tests/release/*|.github/matchers/*|.github/scripts/*|.github/muse-audit-triage/*|Justfile|Makefile|lefthook.yml|plugins/*|.agents/*|.claude/*|press/*|.contributors.yml|release-please-config.json|.release-please-manifest.json|package.json|bun.lock|.bun-version|.yamllint|.editorconfig*|.gitleaks*|.codecov.yml|commitlint*.mjs)
+                meta=true
+                ;;
+              # Global manifests, core library, shared wiring, or unknown path:
+              # fail closed across all code & verification surfaces.
+              *)
+                code=true; core=true; cli=true; web=true; logging=true
+                meta=true; container=true; packaging=true; removable=true
+                docs=true
+                ;;
+            esac
+          done <<< "$changed"
 
-  # ITM-025 + P12 - static checks in one job: ruff check + format --check,
-  # taplo, ShellCheck, and the Sphinx docs build (WL-021). They used to be
-  # four jobs of 6-12 s each; private repos bill each job as a full minute.
-  # Every check step runs even if an earlier one fails, so one red tool never
-  # hides another's result. Always runs (fast) - ruff also lints docs
-  # snippets, and the docs build must pass on docs-only PRs.
-  # Link checking is external-network-flaky, so it lives in the weekly
-  # workflow (dep-audit.yml) instead of here.
-  lint:
-    name: lint
+          emit
+          echo "INFO: surfaces code=$code core=$core cli=$cli web=$web logging=$logging meta=$meta container=$container packaging=$packaging removable=$removable docs=$docs release_tooling=$release_tooling"
+
+  # Consolidated static checks (lint + typecheck + architectural boundaries +
+  # API compat + Sphinx docs) in ONE Ubuntu job with Pattern C observability.
+  static:
+    name: static
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    needs: changes
     permissions:
       contents: read
+    env:
+      RUFF_OUTPUT_FORMAT: github
+      TY_OUTPUT_FORMAT: github
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0  # needed so griffe check can locate baseline tags
+          persist-credentials: false
       - name: Install uv
         uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          enable-cache: auto
+          cache-dependency-glob: "uv.lock"
       - name: Install just
         uses: extractions/setup-just@v4
-      # `just install-taplo` downloads the upstream pre-built binary
-      # (curl + gunzip from https://github.com/tamasfe/taplo/releases),
-      # the same path as local dev.
       - name: Install taplo
         run: just install-taplo
       - name: Install ShellCheck
         run: |
           bash scripts/install-shellcheck.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - name: Sync locked dev + docs tools (cli & web extras so autodoc imports resolve)
+      - name: Register problem matchers
+        run: echo "::add-matcher::.github/matchers/gcc.json"
+      - name: Sync base dev env (zero adapter extras)
+        id: setup_core
+        if: needs.changes.outputs.code == 'true'
+        run: uv sync --locked --group dev
+      - name: ty check (isolated core, zero adapter extras)
+        id: ty_core
+        if: >-
+          ${{
+            !cancelled() &&
+            needs.changes.outputs.code == 'true' &&
+            steps.setup_core.outcome == 'success'
+          }}
+        run: uv run --no-sync ty check src/py_launch_blueprint/core/
+      - name: Sync locked dev + docs tools (cli & web extras)
         id: setup
-        run: uv sync --locked --group docs --extra cli --extra web
+        if: ${{ !cancelled() }}
+        run: uv sync --locked --group dev --group docs --extra cli --extra web
       - name: Ruff check
+        id: ruff_check
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: uv run --no-sync ruff check .
-      - name: Ruff format check
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: uv run --no-sync ruff format --check .
-      - name: Check TOML formatting
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: taplo check '**/*.toml'
-      - name: Check shell scripts
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: bash scripts/check-shell.sh
+      - name: ty check (full package)
+        id: ty_full
+        if: >-
+          ${{
+            !cancelled() &&
+            needs.changes.outputs.code == 'true' &&
+            steps.setup.outcome == 'success'
+          }}
+        run: uv run --no-sync ty check src/py_launch_blueprint/
+      - name: import-linter (HEX-30)
+        id: import_linter
+        if: >-
+          ${{
+            !cancelled() &&
+            needs.changes.outputs.code == 'true' &&
+            steps.setup.outcome == 'success'
+          }}
+        run: uv run --no-sync lint-imports
+      - name: tach boundaries (HEX-31)
+        id: tach_check
+        if: >-
+          ${{
+            !cancelled() &&
+            needs.changes.outputs.code == 'true' &&
+            steps.setup.outcome == 'success'
+          }}
+        run: uv run --no-sync tach check
+      - name: tach external allow-list (ADR 0020)
+        id: tach_external
+        if: >-
+          ${{
+            !cancelled() &&
+            needs.changes.outputs.code == 'true' &&
+            steps.setup.outcome == 'success'
+          }}
+        run: uv run --no-sync tach check-external
+      - name: Public API compatibility (griffe, ADR 0020)
+        id: api_compat
+        if: >-
+          ${{
+            !cancelled() &&
+            needs.changes.outputs.code == 'true' &&
+            steps.setup.outcome == 'success'
+          }}
+        run: >-
+          uv run --no-sync python scripts/check_api_compat.py
+          --format github --allow-declared-breaking
       - name: Sphinx build (warnings are errors)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        id: sphinx
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            (needs.changes.outputs.docs == 'true' ||
+             needs.changes.outputs.code == 'true')
+          }}
         run: uv run --no-sync sphinx-build -W -b html docs/source docs/_build/html
+      - name: Fast hygiene checks (parallel, zero-interleaving)
+        id: hygiene_parallel
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        run: |
+          bash scripts/ci-run-parallel.sh "$RUNNER_TEMP/ci-results" -- \
+            "ruff-format|just lint|uv run --no-sync ruff format --check ." \
+            "taplo|just check-toml|taplo check '**/*.toml'" \
+            "shellcheck|just check-shell|bash scripts/check-shell.sh"
+      - name: Write job summary
+        if: ${{ !cancelled() }}
+        env:
+          JOB_LABEL: static
+          STEPS_JSON: ${{ toJSON(steps) }}
+          RESULTS_DIR: ${{ runner.temp }}/ci-results
+          STEP_MAP: |
+            ty_core|ty check (isolated core)|just typecheck-core|no code changes
+            ruff_check|Ruff check|just lint|
+            ty_full|ty check (full package)|just typecheck|no code changes
+            import_linter|import-linter (HEX-30)|just lint-imports|no code changes
+            tach_check|tach check (HEX-31)|just tach|no code changes
+            tach_external|tach check-external|just tach|no code changes
+            api_compat|Public API compatibility (griffe)|just api-check|no code changes
+            sphinx|Sphinx docs build|just docs|no docs/code changes
+        run: python3 scripts/ci_step_summary.py --job static
 
   release-generation:
     name: release-generation
@@ -204,6 +441,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Install pinned Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2
         with:
@@ -213,55 +452,11 @@ jobs:
       - name: Test release generation
         run: bun test tests/release
 
-  # ITM-026 - typecheck job (ty, per ADR-03) + ADR 0018 architectural
-  # boundary gate. import-linter (HEX-30) and tach (HEX-31) previously ran
-  # ONLY in the pre-push hook / `just check`, so a --no-verify push or an
-  # uninstalled hook could land boundary violations with no CI gate. All
-  # three need the same synced env, so P12 runs them as steps of one job;
-  # each step reports even if another fails. WL-001: locked via uv.lock,
-  # matching the pre-push hook exactly.
-  typecheck:
-    name: typecheck
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7.0.1
-        with:
-          fetch-depth: 0  # needed so griffe check can locate baseline tags
-      - name: Install uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-      - name: Sync base dev env (zero adapter extras)
-        id: setup_core
-        run: uv sync --locked --group dev
-      - name: ty check (isolated core, zero adapter extras)
-        if: ${{ !cancelled() && steps.setup_core.outcome == 'success' }}
-        run: uv run --no-sync ty check src/py_launch_blueprint/core/
-      - name: Sync full dev env (cli + web extras)
-        id: setup
-        run: uv sync --locked --group dev --extra cli --extra web
-      - name: ty check (full package)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: uv run --no-sync ty check src/py_launch_blueprint/
-      - name: import-linter (HEX-30)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: uv run --no-sync lint-imports
-      - name: tach boundaries (HEX-31)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: uv run --no-sync tach check
-      - name: tach external allow-list (ADR 0020)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: uv run --no-sync tach check-external
-      - name: Public API compatibility (griffe, ADR 0020)
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: >-
-          uv run --no-sync python scripts/check_api_compat.py
-          --format github --allow-declared-breaking
-
-  # ITM-030 - test matrix: ubuntu + macOS x py3.13 (decided round 3);
-  # windows added alongside the platform-native default paths (REC-24).
+  # Surface-aware test matrix. `changes` computes `test_matrix` dynamically so
+  # meta-only PRs (or private repos with `vars.CI_PR_OS_MATRIX=linux-only`)
+  # never boot macOS/Windows/py3.14 runners. `ubuntu / py3.13` runs full branch
+  # coverage + folded OTel tests (zero extra VM boot); secondary cells run only
+  # affected non-meta suites (never duplicating `tests/meta/` 4x).
   test:
     name: test (${{ matrix.os }} / py${{ matrix.python-version }})
     runs-on: >-
@@ -272,150 +467,291 @@ jobs:
         matrix.os
       }}
     needs: changes
-    if: needs.changes.outputs.code == 'true'
+    if: >-
+      needs.changes.outputs.code == 'true' ||
+      needs.changes.outputs.meta == 'true'
     permissions:
       contents: read
       id-token: write  # OIDC for tokenless Codecov upload (public repo)
     strategy:
-      fail-fast: false  # see all failures, not just the first (round-3)
-      matrix:
-        os: [ubuntu, macos, windows]
-        python-version: ["3.13"]
-        # Runtime coverage on Linux; 3.13 retains the full platform matrix.
-        include:
-          - os: ubuntu
-            python-version: "3.14"
+      fail-fast: false
+      matrix: ${{ fromJson(needs.changes.outputs.test_matrix) }}
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Install uv
         uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
         with:
           python-version: ${{ matrix.python-version }}
+          enable-cache: auto
+          cache-dependency-glob: "uv.lock"
       - name: Run base-only core tests (zero adapter extras)
-        if: matrix.os == 'ubuntu' && matrix.python-version == '3.13'
+        id: core_base
+        if: >-
+          matrix.os == 'ubuntu' && matrix.python-version == '3.13' &&
+          needs.changes.outputs.core == 'true'
         run: |
           uv sync --locked --group dev
           uv run --no-sync pytest tests/core -q
       - name: Sync dev env (cli + web extras)
+        id: setup
+        if: ${{ !cancelled() }}
         run: uv sync --locked --group dev --extra cli --extra web
-      # Coverage runs only on the one matrix cell that uploads it. Every other
-      # cell used to compute coverage and discard it — the Codecov step below
-      # has always been gated to ubuntu/3.13 — while still paying for the
-      # pytest-cov + xdist combine step. That combine is where
-      # `coverage.exceptions.DataError: no such table: other_db.file` came from:
-      # one worker's .coverage.* SQLite file is unreadable, the worker dies, and
-      # xdist then reports the downstream `KeyError: <WorkerController gwN>`.
-      # It is a known pytest-cov/xdist issue, flaky at roughly 12% of runs
-      # (measured: 14 pass / 2 fail over 16 runs of test (macos / py3.13)).
-      # Not running coverage where nothing consumes it removes the exposure on
-      # two of three cells and makes those jobs faster. There is no fail_under
-      # and nothing else reads coverage.xml, so no signal is lost.
-      - name: Run tests with coverage
-        if: matrix.os == 'ubuntu' && matrix.python-version == '3.13'
-        # CI includes slow tests but excludes unprovisioned live tests.
-        # Local defaults skip both markers (ITM-046 addopts).
-        # WL-008: `-n auto` parallelises across the runner's cores; branch
-        # coverage is on via [tool.coverage.run] (ADR-0019). xdist + pytest-cov
-        # combine coverage from all workers automatically.
+      - name: Run full test suite with coverage (ubuntu / py3.13)
+        id: pytest_cov
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            matrix.os == 'ubuntu' && matrix.python-version == '3.13' &&
+            needs.changes.outputs.code == 'true'
+          }}
+        shell: bash
         run: >-
           uv run --no-sync pytest -m "not live" -n auto
           --cov=py_launch_blueprint --cov-report=xml
-      - name: Run tests
-        if: ${{ !(matrix.os == 'ubuntu' && matrix.python-version == '3.13') }}
-        run: uv run --no-sync pytest -m "not live" -n auto
+          --junitxml="$RUNNER_TEMP/pytest-junit.xml"
+      - name: Run meta tests only (ubuntu / py3.13, non-code PR)
+        id: pytest_meta
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            matrix.os == 'ubuntu' && matrix.python-version == '3.13' &&
+            needs.changes.outputs.code != 'true' &&
+            needs.changes.outputs.meta == 'true'
+          }}
+        shell: bash
+        run: >-
+          uv run --no-sync pytest -m "not live" -n auto
+          tests/meta tests/test_guard.py
+          --junitxml="$RUNNER_TEMP/pytest-junit.xml"
       - name: Upload coverage to Codecov
-        # Only the Ubuntu matrix cell uploads coverage.
-        # use_oidc: tokenless upload (public repo). Requires `id-token: write`.
-        if: matrix.os == 'ubuntu' && matrix.python-version == '3.13'
+        id: codecov
+        if: >-
+          matrix.os == 'ubuntu' && matrix.python-version == '3.13' &&
+          needs.changes.outputs.code == 'true' &&
+          steps.pytest_cov.outcome == 'success'
         uses: codecov/codecov-action@v7.1.1
         with:
           use_oidc: true
           files: coverage.xml
           flags: unittests
           fail_ci_if_error: false
-
-  # P10 / sweep ISS-001 - the matrix above installs only the web extra, so
-  # the tracing path (web/telemetry.py, core/logging.py trace stamping) never
-  # runs there and opentelemetry-* bumps went untested at PR time. This leg
-  # adds the otel extra and runs the suites that exercise it; the matrix keeps
-  # covering the default no-otel install and its degrade path.
-  test-otel:
-    name: test-otel
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
-    needs: changes
-    if: needs.changes.outputs.code == 'true'
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@v7.0.1
-      - name: Install uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-        with:
-          python-version: "3.13"
-      - name: Sync dev env with the otel extra
-        run: uv sync --locked --group dev --extra cli --extra web --extra otel
-      - name: Run tracing-relevant tests
+      - name: Run OTel tracing tests (folded into ubuntu / py3.13)
+        id: pytest_otel
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            matrix.os == 'ubuntu' && matrix.python-version == '3.13' &&
+            (needs.changes.outputs.web == 'true' ||
+             needs.changes.outputs.logging == 'true' ||
+             needs.changes.outputs.core == 'true')
+          }}
+        shell: bash
+        run: |
+          uv sync --locked --group dev --extra cli --extra web --extra otel
+          uv run --no-sync pytest -m "not live" -n auto \
+            tests/web tests/logging \
+            --junitxml="$RUNNER_TEMP/pytest-otel-junit.xml"
+      - name: Run affected code tests (cross-OS / py3.14)
+        id: pytest_matrix
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            !(matrix.os == 'ubuntu' && matrix.python-version == '3.13')
+          }}
+        shell: bash
+        env:
+          CI_FULL: ${{ needs.changes.outputs.ci_full }}
+          CORE: ${{ needs.changes.outputs.core }}
+          CLI: ${{ needs.changes.outputs.cli }}
+          WEB: ${{ needs.changes.outputs.web }}
+          LOGGING: ${{ needs.changes.outputs.logging }}
+        run: |
+          set -euo pipefail
+          targets=()
+          if [ "$CI_FULL" = "true" ] || [ "$CORE" = "true" ]; then
+            targets=(tests/core tests/cli tests/web tests/logging tests/test_guard.py)
+          else
+            [ "$CLI" = "true" ] && [ -d tests/cli ] && targets+=(tests/cli)
+            [ "$WEB" = "true" ] && [ -d tests/web ] && targets+=(tests/web)
+            [ "$LOGGING" = "true" ] && [ -d tests/logging ] && targets+=(tests/logging)
+          fi
+          if [ "${#targets[@]}" -eq 0 ]; then
+            targets=(tests/core)
+          fi
+          echo "Running cross-OS targets: ${targets[*]}"
+          uv run --no-sync pytest -m "not live" -n auto \
+            --junitxml="$RUNNER_TEMP/pytest-junit.xml" "${targets[@]}"
+      - name: Write job summary
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          JOB_LABEL: test (${{ matrix.os }} / py${{ matrix.python-version }})
+          STEPS_JSON: ${{ toJSON(steps) }}
+          STEP_MAP: |
+            core_base|Base-only core tests (no extras)|just test-core|not primary leg or core untouched
+            pytest_cov|Full test suite + branch coverage|just coverage|not primary code run
+            pytest_meta|Meta & repo tests|uv run pytest tests/meta|code run covers meta
+            pytest_otel|OTel tracing tests (web + logging)|uv run --extra web --extra otel pytest tests/web tests/logging|web/logging/core untouched
+            pytest_matrix|Cross-OS affected code tests|just test|primary leg ran full suite
         run: >-
-          uv run --no-sync pytest -m "not live" -n auto
-          tests/web tests/logging
+          uv run --no-sync python scripts/ci_step_summary.py
+          --job "$JOB_LABEL"
+          --junit "$RUNNER_TEMP/pytest-junit.xml"
+          --junit "$RUNNER_TEMP/pytest-otel-junit.xml"
+          --emit-junit-annotations
 
   # WL-004 / ADR 0020 - build + install smoke test + literal removability check.
-  # Catches packaging breakage, metadata drift, missing-extra guards, and
-  # adapter-removal regressions at PR time without adding extra billed CI jobs
-  # (P12).
   build-smoke:
     name: build-smoke
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     needs: changes
-    # Also on the release-please fast path: the bumped version is a
-    # packaging input.
     if: >-
-      needs.changes.outputs.code == 'true' ||
+      needs.changes.outputs.packaging == 'true' ||
+      needs.changes.outputs.removable == 'true' ||
       needs.changes.outputs.release == 'true'
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
       - name: Install uv
         uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          enable-cache: auto
+          cache-dependency-glob: "uv.lock"
       - name: Sync locked dev tools
+        id: setup
         run: uv sync --locked --group dev
       - name: Build, inspect & smoke-test wheel and sdist (base, cli, web)
+        id: pack_check
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            (needs.changes.outputs.packaging == 'true' ||
+             needs.changes.outputs.release == 'true')
+          }}
         run: uv run --no-sync python scripts/pack_check.py
       - name: Check removability (cli)
-        if: needs.changes.outputs.code == 'true'
+        id: removable_cli
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            needs.changes.outputs.removable == 'true' &&
+            (needs.changes.outputs.ci_full == 'true' ||
+             needs.changes.outputs.core == 'true' ||
+             needs.changes.outputs.web == 'true' ||
+             needs.changes.outputs.cli != 'true')
+          }}
         run: bash scripts/check-removable.sh cli
       - name: Check removability (web)
-        if: needs.changes.outputs.code == 'true'
+        id: removable_web
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            needs.changes.outputs.removable == 'true' &&
+            (needs.changes.outputs.ci_full == 'true' ||
+             needs.changes.outputs.core == 'true' ||
+             needs.changes.outputs.cli == 'true' ||
+             needs.changes.outputs.web != 'true')
+          }}
         run: bash scripts/check-removable.sh web
       - name: Check removability (cli + web)
-        if: needs.changes.outputs.code == 'true'
+        id: removable_both
+        if: >-
+          ${{
+            !cancelled() &&
+            steps.setup.outcome == 'success' &&
+            needs.changes.outputs.removable == 'true'
+          }}
         run: bash scripts/check-removable.sh cli web
+      - name: Write job summary
+        if: ${{ !cancelled() }}
+        env:
+          JOB_LABEL: build-smoke
+          STEPS_JSON: ${{ toJSON(steps) }}
+          STEP_MAP: |
+            pack_check|Wheel & sdist pack check|just pack-check|no packaging/release changes
+            removable_cli|Removability check (drop cli)|just check-removable cli|cli-only PR (covered by drop web + drop both)
+            removable_web|Removability check (drop web)|just check-removable web|web-only PR (covered by drop cli + drop both)
+            removable_both|Removability check (drop cli + web)|just check-removable cli web|no removable changes
+        run: python3 scripts/ci_step_summary.py --job build-smoke
 
-  # WL-006 - single gate for branch protection. Require ONLY this check;
-  # job renames/additions then never desync the required-checks list.
-  # Skipped jobs (docs-only PRs, WL-019) count as success; anything that
-  # failed or was cancelled fails the gate.
+  # Absorbed from publish-container.yml so PR/merge_group container checks skip
+  # on docs/CLI/meta PRs and report into ci-ok, leaving publish-container.yml
+  # strictly for `release: [published]` with `packages: write`.
+  container-check:
+    name: container-check
+    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    needs: changes
+    if: needs.changes.outputs.container == 'true'
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install uv
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - name: Build and smoke-test the container without registry credentials
+        run: >-
+          uv run --no-project --python 3.13 python
+          scripts/publish_container.py check
+
+  # WL-006 - single aggregate gate for branch protection on ubuntu-slim (0.333x).
+  # Skipped jobs count as success; anything that failed or was cancelled fails
+  # the gate. Emits a top-level workflow scoreboard to $GITHUB_STEP_SUMMARY.
   ci-ok:
     name: ci-ok
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    runs-on: ${{ vars.RUNNER_SLIM || 'ubuntu-slim' }}
     needs:
       - changes
-      - lint
+      - static
       - release-generation
-      - typecheck
       - test
-      - test-otel
       - build-smoke
+      - container-check
     if: always()
     permissions: {}
     steps:
       - name: Check aggregate result
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          PLAN_JSON: ${{ toJSON(needs.changes.outputs) }}
         run: |
           set -euo pipefail
           echo "job results: ${RESULTS}"
+          if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && command -v jq >/dev/null 2>&1; then
+            plan_json="${PLAN_JSON:-}"
+            [ -n "$plan_json" ] || plan_json='{}'
+            needs_json="${NEEDS_JSON:-}"
+            [ -n "$needs_json" ] || needs_json='{}'
+            {
+              echo "### CI Summary (\`ci-ok\`)"
+              echo ""
+              active="$(jq -r 'to_entries | map(select(.key != "test_matrix" and .value == "true") | "`" + .key + "`") | join(", ")' <<< "$plan_json")"
+              if [ -n "$active" ]; then
+                echo "**Active surfaces:** ${active}"
+              else
+                echo "**Active surfaces:** none (docs-only fast path)"
+              fi
+              echo ""
+              echo "| Job | Result |"
+              echo "| :--- | :--- |"
+              jq -r 'to_entries[] | "| `\(.key)` | \(if .value.result == "success" then "✅ success" elif .value.result == "skipped" then "⏭️ skipped" else "❌ " + .value.result end) |"' <<< "$needs_json"
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           for r in ${RESULTS}; do
             if [ "$r" = "failure" ] || [ "$r" = "cancelled" ]; then
               echo "FAIL: at least one required job did not succeed" >&2

@@ -44,6 +44,8 @@ def test_codeql_uses_trigger_independent_repository_visibility() -> None:
 
     assert "uses: actions/github-script@v9" in visibility_job
     assert 'repository.visibility === "public"' in visibility_job
+    assert "github.event_name == 'schedule'" in visibility_job
+    assert "github.event.repository.visibility == 'public'" in visibility_job
     assert "    needs: repository-visibility\n" in analyze_job
     assert f"    if: {CODEQL_PUBLIC_CONDITION}\n" in analyze_job
 

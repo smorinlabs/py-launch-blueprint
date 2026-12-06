@@ -31,10 +31,117 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check whether PR touches only removed directories or release-please bump
+        id: gate
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_REF: ${{ github.head_ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" != "pull_request" ] || [ -z "${BASE_SHA}" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import os, pathlib, re, subprocess, sys, tomllib
+
+          base = os.environ["BASE_SHA"]
+          changed = subprocess.check_output(
+              [
+                  "git",
+                  "-c",
+                  "core.quotePath=false",
+                  "diff",
+                  "--no-ext-diff",
+                  "--no-textconv",
+                  "--no-renames",
+                  "--name-only",
+                  f"{base}...HEAD",
+              ],
+              text=True,
+              errors="surrogateescape",
+          )
+          files = [f for f in changed.splitlines() if f]
+          if not files:
+              print("run=true")
+              sys.exit(0)
+
+          # Fast-path 1: PR touches only directories scheduled for whole-directory removal.
+          rules_path = pathlib.Path("press/press-rules.toml")
+          if rules_path.is_file():
+              rules = tomllib.loads(rules_path.read_text(encoding="utf-8"))
+              rm_dirs = tuple(
+                  r["dir"].rstrip("/") + "/"
+                  for r in rules.get("remove", [])
+                  if isinstance(r, dict) and isinstance(r.get("dir"), str)
+              )
+              if rm_dirs and all(f.startswith(rm_dirs) for f in files):
+                  print("run=false")
+                  sys.exit(0)
+
+          # Fast-path 2: content-verified same-repo release-please version bump.
+          allowed = re.compile(
+              r"^(\.release-please-manifest\.json|CHANGELOG\.md|pyproject\.toml|uv\.lock)$"
+          )
+          if (
+              os.environ.get("HEAD_REPO") == os.environ.get("REPOSITORY")
+              and os.environ.get("HEAD_REF", "").startswith("release-please--")
+              and all(allowed.match(f) for f in files)
+              and all(pathlib.Path(f).is_file() for f in files)
+          ):
+              manifest_base = subprocess.check_output(
+                  ["git", "show", f"{base}:.release-please-manifest.json"], text=True
+              )
+              manifest_head = pathlib.Path(".release-please-manifest.json").read_text(
+                  encoding="utf-8"
+              )
+              m_old = re.search(r'"\."\s*:\s*"([^"]+)"', manifest_base)
+              m_new = re.search(r'"\."\s*:\s*"([^"]+)"', manifest_head)
+              if (
+                  m_old
+                  and m_new
+                  and m_old.group(1) != m_new.group(1)
+                  and re.sub(r'"\."\s*:\s*"[^"]+"', '".": ""', manifest_base)
+                  == re.sub(r'"\."\s*:\s*"[^"]+"', '".": ""', manifest_head)
+              ):
+                  old, new = m_old.group(1), m_new.group(1)
+                  lock_files = [f for f in files if f in {"pyproject.toml", "uv.lock"}]
+                  ok = True
+                  if lock_files:
+                      diff = subprocess.check_output(
+                          ["git", "diff", "-U0", f"{base}...HEAD", "--", *lock_files],
+                          text=True,
+                      )
+                      hunks = [
+                          line
+                          for line in diff.splitlines()
+                          if line[:1] in "+-" and not line.startswith(("+++ ", "--- "))
+                      ]
+                      ok = all(
+                          h in {f'-version = "{old}"', f'+version = "{new}"'}
+                          for h in hunks
+                      )
+                  if ok:
+                      print("run=false")
+                      sys.exit(0)
+
+          print("run=true")
+          PY
       - uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        if: ${{ steps.gate.outputs.run == 'true' }}
         with:
           github-token: ${{ github.token }}
+          enable-cache: auto
+          cache-dependency-glob: "uv.lock"
       - name: press verify
+        if: ${{ steps.gate.outputs.run == 'true' }}
         # WL-001: hook/CI tools run from the locked dev group, never
         # floating uvx — the version comes from uv.lock.
         run: |

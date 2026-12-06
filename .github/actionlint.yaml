@@ -60,9 +60,14 @@ self-hosted-runner:
     - blacksmith-6vcpu-macos-latest
 
 config-variables:
+  - RUNNER_SLIM
   - RUNNER_UBUNTU
   - RUNNER_MACOS
   - RUNNER_WINDOWS
+  # Optional CI PR overrides: `full` runs all surfaces; `linux-only` skips
+  # cross-OS legs on pull requests while keeping them on merge_group / main.
+  - CI_PR_MODE
+  - CI_PR_OS_MATRIX
   # Kill-switch for the audit-triage bot (audit-triage.yml); unset = inert.
   - MUSE_CI_ENABLED
 
