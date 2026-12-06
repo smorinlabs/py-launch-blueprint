@@ -10,24 +10,22 @@ The main workflow is `.github/workflows/ci.yml`. It runs for pull requests to
 
 | Check | What it validates |
 |---|---|
-| `changes` | Detects code, packaging and release-tooling changes. Documentation-only pull requests skip the heavier jobs. Release-please pull requests that only bump the version and changelog skip everything except `lint` and `build-smoke`. |
-| `lint` | Ruff lint and formatting, TOML formatting (Taplo), shell scripts (ShellCheck), and the Sphinx documentation build with warnings treated as errors. Each check reports even when another fails. |
+| `changes` | Detects changed surfaces (`core`, `cli`, `web`, `logging`, `meta`, `container`, `packaging`, `removable`, `docs`, `workflows`, `yaml`, `openapi`, `release`, `release_tooling`) on `ubuntu-slim`. Docs-only PRs and docs-only merges skip heavy jobs; release-please version bumps run only `static` and `build-smoke`. |
+| `static` | Runs Ruff, `ty`, Bandit, import-linter, Tach, Griffe API compatibility, Actionlint, Yamllint, Commitlint, `oasdiff` OpenAPI breaking checks, Sphinx `-W`, Taplo, ShellCheck, Codespell, EditorConfig, and the large-file guard in one job with GitHub annotations and a unified `$GITHUB_STEP_SUMMARY` scoreboard. |
 | `release-generation` | Runs the release generator tests (`bun test tests/release`) when the generator, its tests, its Bun toolchain or `release-please-config.json` change. |
-| `typecheck` | Types under `src/py_launch_blueprint/` with the web extra installed, plus import and module boundaries through import-linter and Tach. |
-| `test` | Python 3.13 on Linux, macOS and Windows; Python 3.14 on Linux. Includes slow tests and excludes provisioned live tests. |
-| `test-otel` | Python 3.13 on Linux with the `otel` extra. Runs the web and logging tests so the tracing path is exercised. |
-| `build-smoke` | Builds wheel and source archives, checks metadata, installs both and runs the CLI. |
-| `ci-ok` | Aggregates the preceding jobs for branch protection. A failed prerequisite cannot produce a successful aggregate. |
+| `test` | Dynamic OS/Python matrix: Linux/Python 3.13 runs full branch coverage + folded OTel tests (`web`/`logging`); macOS, Windows, and Python 3.14 run affected non-meta code suites. Set repo variable `CI_PR_OS_MATRIX=linux-only` on budget-constrained private repos to run cross-OS legs only on `merge_group` / `main`. |
+| `build-smoke` | Builds wheel and source archives (`pack_check.py`) and validates adapter removability (`check-removable.sh`). |
+| `container-check` | Builds and smoke-tests the web container image when container inputs change. |
+| `ci-ok` | Aggregates all preceding jobs on `ubuntu-slim` and prints the top-level workflow scoreboard. |
 
 Coverage is collected and uploaded from the Linux/Python 3.13 test job.
 Other test jobs validate runtime compatibility without uploading duplicate coverage.
 Python 3.13 remains the minimum supported version and default development interpreter.
 
-`.github/workflows/lint.yml` adds Actionlint, Bandit, spelling, EditorConfig
-and YAML checks. Other workflows handle press conformance, secret scanning,
-dependency review, CodeQL and container checks. Required check names come from
-GitHub branch protection and repository rules; keep those rules aligned when
-renaming or removing jobs.
+Standalone workflows remain for `press-verify` (required alongside `ci-ok`),
+secret scanning, dependency review, CodeQL, container release publishing, and
+optional AI review. Required check names come from GitHub branch protection and
+repository rules; keep those rules aligned when renaming or removing jobs.
 
 ## Reproduce the checks locally
 

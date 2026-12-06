@@ -52,6 +52,8 @@ SURFACE_KEYS = (
     "removable",
     "docs",
     "workflows",
+    "yaml",
+    "openapi",
     "release",
     "release_tooling",
     "ci_full",
@@ -234,8 +236,17 @@ def test_workflow_only_pr_runs_meta_on_linux_only(tmp_path):
     assert outputs["code"] == "false"
     assert outputs["meta"] == "true"
     assert outputs["workflows"] == "true"
+    assert outputs["yaml"] == "true"
     assert outputs["container"] == "false"
     assert _matrix_cells(outputs) == [{"os": "ubuntu", "python-version": "3.13"}]
+
+
+def test_openapi_change_sets_openapi_web_and_container(tmp_path):
+    outputs = _run(tmp_path, {"docs/api/openapi.json": "{}\n"})
+    assert outputs["openapi"] == "true"
+    assert outputs["web"] == "true"
+    assert outputs["container"] == "true"
+    assert outputs["code"] == "true"
 
 
 def test_readme_triggers_packaging_and_container_without_os_matrix(tmp_path):
@@ -438,10 +449,13 @@ def test_static_job_reports_every_tool_without_short_circuit():
     required_ids = (
         "ruff_check",
         "ty_full",
+        "bandit",
         "import_linter",
         "tach_check",
         "tach_external",
         "api_compat",
+        "actionlint",
+        "yamllint",
         "sphinx",
         "hygiene_parallel",
     )
@@ -450,6 +464,10 @@ def test_static_job_reports_every_tool_without_short_circuit():
         cond = by_id[sid]["if"]
         assert "!cancelled()" in cond, sid
         assert "steps.setup.outcome == 'success'" in cond, sid
+        assert not by_id[sid].get("continue-on-error", False), sid
+    for sid in ("commitlint_humans", "commitlint_dependabot", "oasdiff"):
+        assert sid in by_id, sid
+        assert "!cancelled()" in by_id[sid]["if"], sid
         assert not by_id[sid].get("continue-on-error", False), sid
 
 
@@ -466,12 +484,8 @@ def test_bootstrap_acceptance_skips_release_please_pull_requests():
         ("claude-code-review.yml", None),
         ("dependency-review.yml", None),
         ("ci.yml", None),
-        ("lint.yml", None),
         ("codeql.yml", None),
-        ("commitlint.yml", None),
         ("secret-scan.yml", None),
-        ("large-file-guard.yml", None),
-        ("api-contract.yml", None),
         ("bootstrap-acceptance.yml", None),
     ],
 )
