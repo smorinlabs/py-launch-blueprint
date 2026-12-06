@@ -39,6 +39,7 @@ Start from [`template.md`](template.md).
 | [0018](0018-hook-ci-parity-and-boundary-gate.md) | Hook ↔ CI parity: gate architectural boundaries in CI, mirror slow checks at pre-push | Accepted |
 | [0019](0019-testing-strategy-and-tooling.md) | Testing strategy & tooling — parallel/timeout/randomized runs, branch coverage, property + port-contract tests, weekly canary | Accepted |
 | [0020](0020-library-first-core-isolation-and-extras.md) | Library-first core isolation, minimal base dependencies, and split-ready enforcement | Accepted |
+| [0021](0021-property-based-testing-scope-and-hegel-evaluation.md) | Property-based testing scope and Hegel evaluation | Accepted |
 
 ## Note on historical decisions
 
