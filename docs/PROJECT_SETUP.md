@@ -23,12 +23,14 @@ setup in [§2](#2-checks--configuration).
 - [ ] **Pre-commit/-push hooks** (lefthook: commitlint, gitleaks, formatting) —
       *Default: on.* File: `lefthook.yml`. Remove the file to disable local hooks.
 - [ ] **Conventional Commits enforcement** (commitlint) — *Default: on.* Files:
-      `.github/workflows/commitlint.yml`, `commitlint.config.mjs`. Note:
-      release-please depends on conventional commits; dropping this weakens it.
-- [ ] **Lint suite extras** (actionlint, yamllint, codespell, editorconfig-check,
-      large-file-guard) — *Default: on.* Files: `.github/workflows/lint.yml`
-      (one job per tool) + `.github/workflows/large-file-guard.yml`. Drop
-      individual jobs if noisy.
+      `commitlint.config.mjs`, `commitlint.dependabot.config.mjs`, consolidated
+      into `.github/workflows/ci.yml` (`static` job). Note: release-please
+      depends on conventional commits; dropping this weakens it.
+- [ ] **Lint & hygiene suite** (ruff, ty, bandit, actionlint, yamllint,
+      codespell, editorconfig-check, large-file-guard, oasdiff) — *Default: on.*
+      Consolidated into `.github/workflows/ci.yml` (`static` job) with Pattern C
+      per-step annotations and unified `$GITHUB_STEP_SUMMARY` scoreboards. Drop
+      individual steps in `ci.yml` if noisy.
 
 ### Security (recommended: keep)
 
@@ -106,8 +108,7 @@ and `just check-removable cli web`.
       `test_negative_probe_*cli*` probes.
 - [ ] **Drop the `web` adapter (library-only or library + CLI repo):**
       Delete `src/<package_name>/web/`, `tests/web/`, `EXAMPLEWEB.md`,
-      `Dockerfile`, `scripts/export_openapi.py`, `docs/api/openapi.json`,
-      `.github/workflows/api-contract.yml`, and
+      `Dockerfile`, `scripts/export_openapi.py`, `docs/api/openapi.json`, and
       `.github/workflows/publish-container.yml`; remove the `web`/`otel` extras
       from `pyproject.toml` and `web` entries from `tach.toml`,
       `[tool.importlinter]`, `Justfile`, `lefthook.yml`, and CI; and update
@@ -194,12 +195,11 @@ scripts/setup-github-environments.sh <owner>/<repo>
 Under **Settings**:
 
 - [ ] **Branch protection** on `main`: require status checks anchored on the
-      aggregate gates — `ci-ok` (all of `ci.yml`), `press-verify` (the
-      rebrand drift guard), `commitlint (humans)`, plus the `lint.yml` job names
-      (`actionlint`, `bandit`, `codespell`, `editorconfig-check`, `yamllint`;
-      safe to require — they report *skipped* rather than never reporting).
-      Avoid listing individual `ci.yml` jobs: `ci-ok` subsumes them and its
-      `needs:` list is versioned in-repo, so job renames never desync the
+      two aggregate gates — `ci-ok` (all of `ci.yml`, including lint, typecheck,
+      boundaries, commitlint, large-file guard, OpenAPI breaking check, tests,
+      packaging, and container smoke) and `press-verify` (the rebrand drift
+      guard). Avoid listing individual `ci.yml` jobs: `ci-ok` subsumes them and
+      its `needs:` list is versioned in-repo, so job renames never desync the
       settings. Full command in [§3.6](#36-branch-protection).
 - [ ] **Actions → General → Workflow permissions**: enable **"Allow GitHub
       Actions to create and approve pull requests"** (release-please and
@@ -310,9 +310,7 @@ you need (`gh secret set NAME -R <owner>/<repo>` prompts for the value).
       "required_status_checks": {
         "strict": false,
         "contexts": [
-          "ci-ok", "press-verify",
-          "commitlint (humans)",
-          "actionlint", "bandit", "codespell", "editorconfig-check", "yamllint"
+          "ci-ok", "press-verify"
         ]
       },
       "enforce_admins": false,

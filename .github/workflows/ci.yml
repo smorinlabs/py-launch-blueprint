@@ -16,6 +16,10 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+    # `labeled` is intentionally omitted: adding it causes concurrency thrash
+    # on cosmetic labels (e.g. dependabot/release-please) and risks a false-green
+    # `ci-ok` if jobs skip on non-`ci:full` labels. Apply `ci:full` before push
+    # or click "Re-run all jobs" to force a full run.
     types: [opened, synchronize, reopened, ready_for_review]
   # The merge queue emits merge_group (not pull_request) for its speculative
   # merge — without this trigger the ci-ok required check never reports and
@@ -52,6 +56,8 @@ jobs:
       removable: ${{ steps.detect.outputs.removable }}
       docs: ${{ steps.detect.outputs.docs }}
       workflows: ${{ steps.detect.outputs.workflows }}
+      yaml: ${{ steps.detect.outputs.yaml }}
+      openapi: ${{ steps.detect.outputs.openapi }}
       release: ${{ steps.detect.outputs.release }}
       release_tooling: ${{ steps.detect.outputs.release_tooling }}
       ci_full: ${{ steps.detect.outputs.ci_full }}
@@ -86,14 +92,14 @@ jobs:
 
           code=false core=false cli=false web=false logging=false meta=false
           container=false packaging=false removable=false
-          docs=false workflows=false release=false release_tooling=false
-          ci_full=false
+          docs=false workflows=false yaml=false openapi=false
+          release=false release_tooling=false ci_full=false
 
           set_all_full() {
             code=true core=true cli=true web=true logging=true meta=true
             container=true packaging=true removable=true
-            docs=true workflows=true release=false release_tooling=true
-            ci_full=true
+            docs=true workflows=true yaml=true openapi=true
+            release=false release_tooling=true ci_full=true
           }
 
           emit() {
@@ -115,6 +121,8 @@ jobs:
               echo "removable=$removable"
               echo "docs=$docs"
               echo "workflows=$workflows"
+              echo "yaml=$yaml"
+              echo "openapi=$openapi"
               echo "release=$release"
               echo "release_tooling=$release_tooling"
               echo "ci_full=$ci_full"
@@ -230,6 +238,14 @@ jobs:
             release_tooling=true
           fi
 
+          # Track YAML/workflow/OpenAPI surfaces independently of code.
+          if printf '%s\n' "$changed" | grep -E '\.ya?ml$|^\.yamllint$' >/dev/null; then
+            yaml=true
+          fi
+          if printf '%s\n' "$changed" | grep -x 'docs/api/openapi\.json' >/dev/null; then
+            openapi=true
+          fi
+
           # Fail-closed surface classification: any path not matching a known
           # narrow bucket flips every code & verification surface to true.
           while IFS= read -r path; do
@@ -282,7 +298,7 @@ jobs:
                 meta=true; workflows=true
                 ;;
               # Repo meta-tests, scripts, hooks, tooling config (no OS matrix)
-              tests/meta/*|tests/test_guard.py|scripts/guard.sh|scripts/check-shell.sh|scripts/check-gitleaks.sh|scripts/ci-run-parallel.sh|scripts/ci_step_summary.py|scripts/install-*.sh|scripts/regen-bun-lock.*|scripts/reset_release_history.py|scripts/release*.cjs|scripts/run-release-tests.sh|tests/release/*|.github/matchers/*|.github/scripts/*|.github/muse-audit-triage/*|Justfile|Makefile|lefthook.yml|plugins/*|.agents/*|.claude/*|press/*|.contributors.yml|release-please-config.json|.release-please-manifest.json|package.json|bun.lock|.bun-version|.yamllint|.editorconfig*|.gitleaks*|.codecov.yml|commitlint*.mjs)
+              tests/meta/*|tests/test_guard.py|scripts/guard.sh|scripts/check-shell.sh|scripts/check-large-files.sh|scripts/check-gitleaks.sh|scripts/ci-run-parallel.sh|scripts/ci_step_summary.py|scripts/install-*.sh|scripts/regen-bun-lock.*|scripts/reset_release_history.py|scripts/release*.cjs|scripts/run-release-tests.sh|tests/release/*|.github/matchers/*|.github/scripts/*|.github/muse-audit-triage/*|Justfile|Makefile|lefthook.yml|plugins/*|.agents/*|.claude/*|press/*|.contributors.yml|release-please-config.json|.release-please-manifest.json|package.json|bun.lock|.bun-version|.yamllint|.editorconfig*|.gitleaks*|.codecov.yml|commitlint*.mjs)
                 meta=true
                 ;;
               # Global manifests, core library, shared wiring, or unknown path:
@@ -298,21 +314,23 @@ jobs:
           emit
           echo "INFO: surfaces code=$code core=$core cli=$cli web=$web logging=$logging meta=$meta container=$container packaging=$packaging removable=$removable docs=$docs release_tooling=$release_tooling"
 
-  # Consolidated static checks (lint + typecheck + architectural boundaries +
-  # API compat + Sphinx docs) in ONE Ubuntu job with Pattern C observability.
+  # Consolidated static checks (ruff, ty, boundaries, bandit, yamllint,
+  # actionlint, codespell, editorconfig, large-file-guard, commitlint, oasdiff,
+  # taplo, shellcheck, Sphinx docs) in ONE Ubuntu job with Pattern C logging.
   static:
     name: static
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     needs: changes
     permissions:
       contents: read
+      pull-requests: read  # needed by commitlint to scan private PR commits
     env:
       RUFF_OUTPUT_FORMAT: github
       TY_OUTPUT_FORMAT: github
     steps:
       - uses: actions/checkout@v7.0.1
         with:
-          fetch-depth: 0  # needed so griffe check can locate baseline tags
+          fetch-depth: 0  # needed by griffe, commitlint, and large-file guard
           persist-credentials: false
       - name: Install uv
         uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
@@ -327,6 +345,9 @@ jobs:
         run: |
           bash scripts/install-shellcheck.sh
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Install actionlint
+        if: needs.changes.outputs.workflows == 'true'
+        run: bash scripts/install-actionlint.sh
       - name: Register problem matchers
         run: echo "::add-matcher::.github/matchers/gcc.json"
       - name: Sync base dev env (zero adapter extras)
@@ -359,6 +380,18 @@ jobs:
             steps.setup.outcome == 'success'
           }}
         run: uv run --no-sync ty check src/py_launch_blueprint/
+      - name: Bandit security scan
+        id: bandit
+        if: >-
+          ${{
+            !cancelled() &&
+            needs.changes.outputs.code == 'true' &&
+            steps.setup.outcome == 'success'
+          }}
+        run: >-
+          uv run --no-sync bandit -r src/py_launch_blueprint/ -c pyproject.toml -q
+          -f custom
+          --msg-template '::error file={relpath},line={line},title=bandit {test_id}::[{test_id}] {msg} ({severity}/{confidence})'
       - name: import-linter (HEX-30)
         id: import_linter
         if: >-
@@ -397,6 +430,84 @@ jobs:
         run: >-
           uv run --no-sync python scripts/check_api_compat.py
           --format github --allow-declared-breaking
+      - name: Actionlint (workflows + embedded ShellCheck)
+        id: actionlint
+        if: >-
+          ${{
+            !cancelled() &&
+            needs.changes.outputs.workflows == 'true' &&
+            steps.setup.outcome == 'success'
+          }}
+        run: |
+          # Go template syntax, not shell variable expansion.
+          # shellcheck disable=SC2016
+          actionlint -format \
+            '{{range $err := .}}::error file={{$err.Filepath}},line={{$err.Line}},col={{$err.Column}},title=actionlint ({{$err.Kind}})::{{$err.Message}}{{println}}{{end}}'
+      - name: YAML lint
+        id: yamllint
+        if: >-
+          ${{
+            !cancelled() &&
+            needs.changes.outputs.yaml == 'true' &&
+            steps.setup.outcome == 'success'
+          }}
+        run: uv run --no-sync yamllint --no-warnings -f github -c .yamllint .
+      - name: Commitlint (humans)
+        id: commitlint_humans
+        if: >-
+          ${{
+            !cancelled() &&
+            github.event_name != 'merge_group' &&
+            (github.event_name != 'pull_request' ||
+             github.event.pull_request.user.login != 'dependabot[bot]')
+          }}
+        uses: wagoid/commitlint-github-action@v6.2.1
+        with:
+          configFile: commitlint.config.mjs
+      - name: Commitlint (dependabot)
+        id: commitlint_dependabot
+        if: >-
+          ${{
+            !cancelled() &&
+            github.event_name == 'pull_request' &&
+            github.event.pull_request.user.login == 'dependabot[bot]'
+          }}
+        uses: wagoid/commitlint-github-action@v6.2.1
+        with:
+          configFile: commitlint.dependabot.config.mjs
+      - name: OpenAPI breaking changes (oasdiff)
+        id: oasdiff
+        if: >-
+          ${{
+            !cancelled() &&
+            (github.event_name == 'pull_request' ||
+             github.event_name == 'merge_group') &&
+            needs.changes.outputs.openapi == 'true'
+          }}
+        env:
+          BASE_SHA: >-
+            ${{
+              github.event.pull_request.base.sha ||
+              github.event.merge_group.base_sha
+            }}
+        run: |
+          set -euo pipefail
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf "$tmpdir"' EXIT
+          curl -fsSL \
+            "https://github.com/oasdiff/oasdiff/releases/download/v1.32.1/oasdiff_1.32.1_linux_amd64.tar.gz" \
+            -o "${tmpdir}/oasdiff.tar.gz"
+          printf '7c8939fc49b75ee11fec66a5b83b37a2fca6aee109fed85013b1ba2ac2a1ee7f  %s\n' \
+            "${tmpdir}/oasdiff.tar.gz" | sha256sum -c -
+          tar -xzf "${tmpdir}/oasdiff.tar.gz" -C "${tmpdir}" oasdiff
+          if [ -z "${BASE_SHA}" ] \
+              || ! git cat-file -e "${BASE_SHA}:docs/api/openapi.json" 2>/dev/null; then
+            echo "Base commit ${BASE_SHA:-<none>} has no docs/api/openapi.json; introducing contract."
+            exit 0
+          fi
+          git show "${BASE_SHA}:docs/api/openapi.json" > "${tmpdir}/base-openapi.json"
+          "${tmpdir}/oasdiff" breaking "${tmpdir}/base-openapi.json" \
+            docs/api/openapi.json --fail-on ERR
       - name: Sphinx build (warnings are errors)
         id: sphinx
         if: >-
@@ -406,15 +517,28 @@ jobs:
             (needs.changes.outputs.docs == 'true' ||
              needs.changes.outputs.code == 'true')
           }}
-        run: uv run --no-sync sphinx-build -W -b html docs/source docs/_build/html
+        run: >-
+          uv run --no-sync sphinx-build -W -b html docs/source
+          "$RUNNER_TEMP/docs-build"
       - name: Fast hygiene checks (parallel, zero-interleaving)
         id: hygiene_parallel
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
+        env:
+          BASE_SHA: >-
+            ${{
+              github.event.pull_request.base.sha ||
+              github.event.merge_group.base_sha ||
+              github.event.before
+            }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           bash scripts/ci-run-parallel.sh "$RUNNER_TEMP/ci-results" -- \
             "ruff-format|just lint|uv run --no-sync ruff format --check ." \
             "taplo|just check-toml|taplo check '**/*.toml'" \
-            "shellcheck|just check-shell|bash scripts/check-shell.sh"
+            "shellcheck|just check-shell|bash scripts/check-shell.sh" \
+            "codespell|just check-spelling|uv run --no-sync codespell --toml pyproject.toml" \
+            "editorconfig|just check-editorconfig|uv run --no-sync ec -config .editorconfig-checker.json" \
+            "large-files|bash scripts/check-large-files.sh|bash scripts/check-large-files.sh"
       - name: Write job summary
         if: ${{ !cancelled() }}
         env:
@@ -425,10 +549,16 @@ jobs:
             ty_core|ty check (isolated core)|just typecheck-core|no code changes
             ruff_check|Ruff check|just lint|
             ty_full|ty check (full package)|just typecheck|no code changes
+            bandit|Bandit security scan|uv run bandit -r src/ -c pyproject.toml|no code changes
             import_linter|import-linter (HEX-30)|just lint-imports|no code changes
             tach_check|tach check (HEX-31)|just tach|no code changes
             tach_external|tach check-external|just tach|no code changes
             api_compat|Public API compatibility (griffe)|just api-check|no code changes
+            actionlint|Actionlint (workflows)|actionlint|no workflow changes
+            yamllint|YAML lint|just check-yaml|no yaml changes
+            commitlint_humans|Commitlint (humans)|commitlint|merge_group or dependabot
+            commitlint_dependabot|Commitlint (dependabot)|commitlint|not dependabot PR
+            oasdiff|OpenAPI breaking diff (oasdiff)|just export-openapi|no openapi.json changes
             sphinx|Sphinx docs build|just docs|no docs/code changes
         run: python3 scripts/ci_step_summary.py --job static
 
