@@ -485,9 +485,11 @@ jobs:
             needs.changes.outputs.openapi == 'true'
           }}
         env:
-          EVENT_NAME: ${{ github.event_name }}
-          BASE_REF: ${{ github.base_ref || 'main' }}
-          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          BASE_SHA: >-
+            ${{
+              github.event.pull_request.base.sha ||
+              github.event.merge_group.base_sha
+            }}
         run: |
           set -euo pipefail
           tmpdir="$(mktemp -d)"
@@ -498,17 +500,12 @@ jobs:
           printf '7c8939fc49b75ee11fec66a5b83b37a2fca6aee109fed85013b1ba2ac2a1ee7f  %s\n' \
             "${tmpdir}/oasdiff.tar.gz" | sha256sum -c -
           tar -xzf "${tmpdir}/oasdiff.tar.gz" -C "${tmpdir}" oasdiff
-          if [ "${EVENT_NAME}" = "merge_group" ] && [ -n "${MG_BASE_SHA}" ]; then
-            base_ref="${MG_BASE_SHA}"
-          else
-            git fetch --no-tags --depth=1 origin "${BASE_REF}"
-            base_ref="origin/${BASE_REF}"
-          fi
-          if ! git cat-file -e "${base_ref}:docs/api/openapi.json" 2>/dev/null; then
-            echo "Base ref ${base_ref} has no docs/api/openapi.json; introducing contract."
+          if [ -z "${BASE_SHA}" ] \
+              || ! git cat-file -e "${BASE_SHA}:docs/api/openapi.json" 2>/dev/null; then
+            echo "Base commit ${BASE_SHA:-<none>} has no docs/api/openapi.json; introducing contract."
             exit 0
           fi
-          git show "${base_ref}:docs/api/openapi.json" > "${tmpdir}/base-openapi.json"
+          git show "${BASE_SHA}:docs/api/openapi.json" > "${tmpdir}/base-openapi.json"
           "${tmpdir}/oasdiff" breaking "${tmpdir}/base-openapi.json" \
             docs/api/openapi.json --fail-on ERR
       - name: Sphinx build (warnings are errors)
