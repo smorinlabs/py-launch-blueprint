@@ -55,11 +55,13 @@ jobs:
       - name: Install uv
         uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
 
-      - name: Verify packaging & public API compatibility
+      - name: Verify packaging, public API compatibility & hermetic test suite
         run: |
           uv sync --locked --group dev
           uv run --no-sync python scripts/pack_check.py
           uv run --no-sync python scripts/check_api_compat.py --exclude-head --format github --allow-declared-breaking
+          uv sync --locked --group dev --extra cli --extra web
+          uv run --no-sync pytest -m "not live" -n auto -p no:tach
 
       - name: Build sdist + wheel
         run: uv build

@@ -1,40 +1,18 @@
 # Version publication is independent of PyPI and of other release versions.
+# PR and merge_group container smoke checks live in ci.yml (`container-check`,
+# gated on container-affecting surfaces and covered by `ci-ok`), keeping
+# `packages: write` isolated strictly to published release events.
 name: publish-container
 
 on:
   release:
     types: [published]
-  pull_request:
-  merge_group:
 
 permissions: {}
 
 jobs:
-  container-check:
-    if: github.event_name != 'release'
-    # P12: job-level so the release jobs keep their own groups. Cancels
-    # superseded PR runs only; merge_group runs group per commit.
-    concurrency:
-      group: container-check-${{ github.event.pull_request.number || github.sha }}
-      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false
-      - name: Install uv
-        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
-      - name: Build and smoke-test the container without registry credentials
-        run: >-
-          uv run --no-project --python 3.13 python
-          scripts/publish_container.py check
-
   publish-version:
     if: >-
-      github.event_name == 'release' &&
       !github.event.release.draft && !github.event.release.prerelease
     runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
     timeout-minutes: 20
