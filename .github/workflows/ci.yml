@@ -475,40 +475,42 @@ jobs:
         uses: wagoid/commitlint-github-action@v6.2.1
         with:
           configFile: commitlint.dependabot.config.mjs
-      - name: Extract base-branch OpenAPI spec
-        id: oasdiff_extract
-        if: >-
-          ${{
-            !cancelled() &&
-            github.event_name == 'pull_request' &&
-            needs.changes.outputs.openapi == 'true'
-          }}
-        env:
-          BASE_REF: ${{ github.base_ref }}
-        run: |
-          git fetch origin "$BASE_REF" --depth=1
-          spec="origin/$BASE_REF:docs/api/openapi.json"
-          if git show "$spec" > base-openapi.json 2>/dev/null; then
-            echo "base spec extracted"
-          else
-            printf '%s' \
-              '{"openapi":"3.1.0","info":{"title":"x","version":"0"},"paths":{}}' \
-              > base-openapi.json
-          fi
       - name: OpenAPI breaking changes (oasdiff)
         id: oasdiff
         if: >-
           ${{
             !cancelled() &&
-            github.event_name == 'pull_request' &&
-            needs.changes.outputs.openapi == 'true' &&
-            steps.oasdiff_extract.outcome == 'success'
+            (github.event_name == 'pull_request' ||
+             github.event_name == 'merge_group') &&
+            needs.changes.outputs.openapi == 'true'
           }}
-        uses: oasdiff/oasdiff-action/breaking@v0.2.1
-        with:
-          base: base-openapi.json
-          revision: docs/api/openapi.json
-          fail-on: ERR
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref || 'main' }}
+          MG_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+        run: |
+          set -euo pipefail
+          tmpdir="$(mktemp -d)"
+          trap 'rm -rf "$tmpdir"' EXIT
+          curl -fsSL \
+            "https://github.com/oasdiff/oasdiff/releases/download/v1.32.1/oasdiff_1.32.1_linux_amd64.tar.gz" \
+            -o "${tmpdir}/oasdiff.tar.gz"
+          printf '7c8939fc49b75ee11fec66a5b83b37a2fca6aee109fed85013b1ba2ac2a1ee7f  %s\n' \
+            "${tmpdir}/oasdiff.tar.gz" | sha256sum -c -
+          tar -xzf "${tmpdir}/oasdiff.tar.gz" -C "${tmpdir}" oasdiff
+          if [ "${EVENT_NAME}" = "merge_group" ] && [ -n "${MG_BASE_SHA}" ]; then
+            base_ref="${MG_BASE_SHA}"
+          else
+            git fetch --no-tags --depth=1 origin "${BASE_REF}"
+            base_ref="origin/${BASE_REF}"
+          fi
+          if ! git cat-file -e "${base_ref}:docs/api/openapi.json" 2>/dev/null; then
+            echo "Base ref ${base_ref} has no docs/api/openapi.json; introducing contract."
+            exit 0
+          fi
+          git show "${base_ref}:docs/api/openapi.json" > "${tmpdir}/base-openapi.json"
+          "${tmpdir}/oasdiff" breaking "${tmpdir}/base-openapi.json" \
+            docs/api/openapi.json --fail-on ERR
       - name: Sphinx build (warnings are errors)
         id: sphinx
         if: >-
@@ -518,7 +520,9 @@ jobs:
             (needs.changes.outputs.docs == 'true' ||
              needs.changes.outputs.code == 'true')
           }}
-        run: uv run --no-sync sphinx-build -W -b html docs/source docs/_build/html
+        run: >-
+          uv run --no-sync sphinx-build -W -b html docs/source
+          "$RUNNER_TEMP/docs-build"
       - name: Fast hygiene checks (parallel, zero-interleaving)
         id: hygiene_parallel
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
