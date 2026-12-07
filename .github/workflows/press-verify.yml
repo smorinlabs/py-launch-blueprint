@@ -26,9 +26,10 @@ concurrency:
 
 jobs:
   press-verify:
-    # ubuntu-latest, not a custom runner: this workflow deliberately
-    # ships to generated repositories, which have no blacksmith runners.
-    runs-on: ubuntu-latest
+    # ubuntu-slim (no Docker required, 0.333x private billing rate), not a
+    # custom runner: this workflow deliberately ships to generated repositories,
+    # which have no blacksmith runners.
+    runs-on: ubuntu-slim
     steps:
       - uses: actions/checkout@v7.0.1
         with:
