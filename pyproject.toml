@@ -100,7 +100,7 @@ all = [
 # [project.optional-dependencies] dev+docs. Install via `uv sync --group <name>`.
 [dependency-groups]
 dev = [
-  "pytest>=7.0.0",
+  "pytest>=9.2.0",
   "pytest-cov>=4.1.0",
   "ty>=1.0.0",           # per ADR-03 (Astral type checker)
   "ruff>=0.17.6",        # per ITM-018 / ITM-066 (Astral linter & formatter)
@@ -118,14 +118,14 @@ dev = [
   "yamllint>=1.35.0",
   "pip-audit>=2.9.0",            # WL-014 — `just audit` + scheduled dep-audit workflow
   "twine>=6.1.0",                # WL-004 — dist metadata check in the build-smoke CI job
-  "syrupy>=4.8.0",               # WL-023 — CLI --help snapshot tests
+  "syrupy>=7.0.3",               # WL-023 — CLI --help snapshot tests
   "import-linter>=2.0",          # HEX-30 — architectural layer/boundary rules
   "tach>=0.35.0",
   "griffe>=1.0",                 # ADR 0020 — static Python public-API compatibility checks
   # Testing-strategy shortlist (ADR-0019).
   "pytest-xdist>=3.6",     # WL-008 — parallel test execution (`-n auto`)
   "pytest-timeout>=2.3",   # WL-009 — per-test timeout guard (hung test fails loud)
-  "pytest-randomly>=3.15", # WL-010 — randomized order surfaces inter-test coupling
+  "pytest-randomly>=5.1.0", # WL-010 — randomized order surfaces inter-test coupling
   "hypothesis>=6.100",     # WL-013 — property-based tests at parse/serialize seams
   "responses>=0.25",       # HEX-40 — HTTP mock for the port-contract suite
   "template-press==5.0.0",
