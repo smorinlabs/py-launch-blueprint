@@ -30,9 +30,9 @@ and compatibility statements below were verified live on **2026-12-06**.
 ## 0. Executive Verdict
 
 **Keep `hypothesis` + `schemathesis` in Python (and `fast-check` in TypeScript,
-`proptest` in Rust). Defer Hegel across the blueprint family until it reaches
-stable `1.0.0` (and Schemathesis compatibility or an Antithesis requirement
-emerges).**
+`proptest` in Rust). Defer Hegel across the blueprint family until any listed
+re-evaluation trigger is met (stable `1.0.0`, Schemathesis compatibility, or an
+Antithesis / concurrent stateful testing requirement).**
 
 In Python specifically, adopting `hegeltest` today would *add* a second PBT
 engine rather than replace Hypothesis, because `schemathesis` (`4.35.0`)
