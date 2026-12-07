@@ -95,7 +95,7 @@ def _config_path_view(result: ConfigPath) -> TableView:
     try:
         uri = Path(result.path).as_uri()
     except ValueError:  # relative path — no sensible file:// form
-        rich_rows = plain_rows
+        rich_rows = None
     else:
         rich_rows = [[rich_link(result.path, uri), "yes" if result.exists else "no"]]
     return TableView(

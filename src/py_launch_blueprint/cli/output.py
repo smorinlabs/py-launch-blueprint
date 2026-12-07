@@ -40,6 +40,7 @@ import click
 from pydantic import BaseModel
 from rich.console import Console
 from rich.table import Table
+from rich.text import Text
 
 from py_launch_blueprint.cli.exit_codes import ExitCode
 from py_launch_blueprint.cli.renderers import to_table_view
@@ -231,10 +232,15 @@ class Renderer:
         table = Table(title=view.title, show_header=True, header_style="bold cyan")
         for column in view.columns:
             table.add_column(column)
-        # Rich rows may carry markup (hyperlinks, relative times); rich strips
-        # the styling itself for non-terminal destinations (pipes, files).
-        for row in view.effective_rich_rows():
-            table.add_row(*row)
+        # Rich rows carry explicit escaped markup (hyperlinks, relative times);
+        # plain rows hold raw data and render literally via Text so untrusted
+        # bracket sequences (e.g. "[/]") never raise Rich MarkupError.
+        if view.rich_rows is not None:
+            for row in view.rich_rows:
+                table.add_row(*row)
+        else:
+            for row in view.rows:
+                table.add_row(*(Text(cell) for cell in row))
         console.print(table)
 
     @staticmethod
@@ -249,7 +255,13 @@ class Renderer:
         lines.append("| " + " | ".join(view.columns) + " |")
         lines.append("| " + " | ".join("---" for _ in view.columns) + " |")
         for row in view.rows:
-            cells = [cell.replace("|", "\\|") for cell in row]
+            cells = [
+                cell.replace("\r\n", " ")
+                .replace("\r", " ")
+                .replace("\n", " ")
+                .replace("|", "\\|")
+                for cell in row
+            ]
             lines.append("| " + " | ".join(cells) + " |")
         return "\n".join(lines)
 
