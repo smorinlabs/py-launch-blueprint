@@ -943,7 +943,7 @@ check-large-files:
             echo "FAIL: $file is $size bytes (>${threshold}); not under ${allow}" >&2
             failed=1
         fi
-    done < <(git ls-files -z --modified --others --exclude-standard)
+    done < <({ git ls-files -z --modified --others --exclude-standard; git diff -z --cached --name-only --diff-filter=ACMR; } | sort -zu)
     [ "$failed" -eq 0 ]
 
 # Fail if a press receipt is committed alongside template-receipt-guard.yml.
@@ -1018,6 +1018,7 @@ ci-local *args:
         require_cmd shellcheck "run: just install-shellcheck"
         require_cmd gitleaks "run: just install-gitleaks"
         require_cmd bun "run: bash scripts/install-bun.sh"
+        uv sync --locked --all-extras --all-groups --quiet
         export UV_NO_SYNC=1
     fi
 
