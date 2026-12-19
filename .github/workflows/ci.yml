@@ -389,9 +389,7 @@ jobs:
             needs.changes.outputs.code == 'true' &&
             steps.setup.outcome == 'success'
           }}
-        run: >-
-          just bandit -q -f custom
-          --msg-template '::error file={relpath},line={line},title=bandit {test_id}::[{test_id}] {msg} ({severity}/{confidence})'
+        run: just bandit
       - name: import-linter (HEX-30)
         id: import_linter
         if: >-

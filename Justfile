@@ -245,8 +245,16 @@ alias l := lint
 
 # Run Bandit static security scan
 [group('dev')]
+[positional-arguments]
 @bandit *args:
-    uv run bandit -r {{py_package_path}}/ -c pyproject.toml {{args}}
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "$#" -eq 0 ]; then
+        uv run bandit -r {{py_package_path}}/ -c pyproject.toml -q -f custom \
+            --msg-template '::error file={relpath},line={line},title=bandit {test_id}::[{test_id}] {msg} ({severity}/{confidence})'
+    else
+        uv run bandit -r {{py_package_path}}/ -c pyproject.toml "$@"
+    fi
 
 # Run type checker (core only, zero adapter extras)
 [group('dev')]
