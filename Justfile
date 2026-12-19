@@ -223,9 +223,14 @@ alias ft := format-toml
 # Check TOML formatting without modifying files
 [group('dev')]
 @check-toml:
-    taplo check *.toml --config .taplo.toml
+    taplo check '**/*.toml' --config .taplo.toml
 
 alias ct := check-toml
+
+# Check Python formatting without modifying files
+[group('dev')]
+@format-check:
+    uv run ruff format --check .
 
 # Run linter (code style and quality checks)
 [group('dev')]
@@ -237,6 +242,19 @@ alias ct := check-toml
     uv run ruff format --check .
 
 alias l := lint
+
+# Run Bandit static security scan
+[group('dev')]
+[positional-arguments]
+@bandit *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ "${GITHUB_ACTIONS:-}" = "true" ] && [ "$#" -eq 0 ]; then
+        uv run bandit -r {{py_package_path}}/ -c pyproject.toml -q -f custom \
+            --msg-template '::error file={relpath},line={line},title=bandit {test_id}::[{test_id}] {msg} ({severity}/{confidence})'
+    else
+        uv run bandit -r {{py_package_path}}/ -c pyproject.toml "$@"
+    fi
 
 # Run type checker (core only, zero adapter extras)
 [group('dev')]
@@ -262,25 +280,40 @@ alias tc := typecheck
 
 alias li := lint-imports
 
+# Verify bounded-context module boundaries (HEX-31; tach)
+[group('dev')]
+@tach-check:
+    uv run tach check
+
+# Verify external dependency allow-list (HEX-31 / ADR 0020)
+[group('dev')]
+@tach-external:
+    uv run tach check-external
+
 # Verify bounded-context boundaries, interfaces & external deps (HEX-31; tach)
 [group('dev')]
-@tach:
-    echo "Checking module boundaries..."
-    echo "  tach check + check-external (HEX-31 / ADR 0020)"
-    uv run tach check
-    uv run tach check-external
+@tach: tach-check tach-external
+    echo "Module boundary checks passed!"
 
 # Run core library tests only (no CLI or web dependencies required)
 [group('test'), group('dev')]
+[positional-arguments]
 @test-core *options:
-    uv run pytest tests/core {{options}}
+    uv run pytest tests/core "$@"
 
 # Run tests
 [group('test'), group('dev')]
+[positional-arguments]
 @test *options:
-    uv run --extra cli --extra web pytest {{options}}
+    uv run --extra cli --extra web pytest "$@"
 
 alias t := test
+
+# Run CI/local-parity pytest suite (includes slow tests, excludes live tests)
+[group('test'), group('dev')]
+[positional-arguments]
+@test-ci *options:
+    uv run --extra cli --extra web pytest -m "not live" -n auto "$@"
 
 # Exercise the release generator against temporary Git histories and a fake API
 [group('test'), group('dev')]
@@ -342,6 +375,11 @@ serve host="127.0.0.1" port="8000":
 @test-web *options:
     uv run --extra web pytest tests/web -m "" {{options}}
 
+# Run OTel tracing tests (web + logging with otel extra)
+[group('test'), group('dev')]
+@test-otel *options:
+    uv run --extra cli --extra web --extra otel pytest -m "not live" -n auto tests/web tests/logging {{options}}
+
 # Regenerate the committed OpenAPI snapshot (WEB-51). Run after ANY route
 # change — tests/web/test_openapi_snapshot.py fails until you do.
 [group('build'), group('dev')]
@@ -358,6 +396,21 @@ serve host="127.0.0.1" port="8000":
 [group('build')]
 @docker-web tag="plbp-web:dev": _guard
     docker build -t {{tag}} .
+
+# Build and smoke-test the production web-service container without registry credentials
+[group('build'), group('test')]
+container-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! command -v docker >/dev/null 2>&1; then
+        echo "FAIL: docker is not installed — install Docker Desktop / Docker Engine first" >&2
+        exit 1
+    fi
+    if ! docker info >/dev/null 2>&1; then
+        echo "FAIL: docker daemon is not running — start Docker before running container-check" >&2
+        exit 1
+    fi
+    uv run --no-project --python 3.13 python scripts/publish_container.py check
 
 # Audit locked dependencies (all extras + groups) against known CVEs (WL-014).
 # Same pipeline as the scheduled dep-audit workflow.
@@ -486,6 +539,19 @@ debug-info:
 @docs target="html":
     uv run --group docs sphinx-build -M {{target}} docs/source docs/build
 
+# Build Sphinx documentation into a temporary directory with warnings as errors
+[group('docs'), group('dev')]
+docs-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -n "${RUNNER_TEMP:-}" ]; then
+        uv run --group docs sphinx-build -W -b html docs/source "$RUNNER_TEMP/docs-build"
+        exit 0
+    fi
+    out="$(mktemp -d)"
+    trap 'rm -rf "$out"' EXIT
+    uv run --group docs sphinx-build -W -b html docs/source "$out"
+
 # Run documentation server with hot reloading
 [group('docs'), group('run'), group('dev')]
 @docs-dev:
@@ -526,8 +592,18 @@ install-actionlint:
 
 # Run gitleaks. Use `just check-gitleaks staged` for pre-commit-style checks.
 [group('dev'), group('pre-commit')]
-check-gitleaks mode="full":
-    bash scripts/check-gitleaks.sh {{mode}}
+check-gitleaks mode="range":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! command -v gitleaks >/dev/null 2>&1; then
+        echo "FAIL: gitleaks is not installed — run: bash scripts/install-gitleaks.sh" >&2
+        exit 1
+    fi
+    case "{{mode}}" in
+        --staged|staged) bash scripts/check-gitleaks.sh --staged ;;
+        --range|range|full|--full) bash scripts/check-gitleaks.sh --range ;;
+        *) echo "Unsupported check-gitleaks mode: {{mode}} (use range or staged)" >&2; exit 2 ;;
+    esac
 
 # Create a test repository from a PR
 [group('workflow')]
@@ -801,15 +877,15 @@ install-yamlfmt:
     uv run yamllint -c .yamllint .
 
 [group('dev')]
-@check-yaml:
+@check-yaml *args:
     echo "✅ Checking YAML formatting..."
-    uv run yamllint -c .yamllint .
+    uv run yamllint -c .yamllint {{args}} .
     echo "YAML files are properly linted!"
 
 [group('dev')]
 @check-spelling:
     echo "🔍 Checking spelling..."
-    uv run codespell .
+    uv run codespell --toml pyproject.toml
 
 [group('dev')]
 @check-editorconfig:
@@ -825,3 +901,183 @@ install-shellcheck:
 [group('dev'), group('pre-commit')]
 check-shell:
     bash scripts/check-shell.sh
+
+# Lint GitHub Actions workflows with actionlint and embedded ShellCheck.
+[group('dev'), group('pre-commit')]
+check-workflows:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! command -v actionlint >/dev/null 2>&1; then
+        echo "FAIL: actionlint is not installed — run: just install-actionlint" >&2
+        exit 1
+    fi
+    if ! command -v shellcheck >/dev/null 2>&1; then
+        echo "FAIL: shellcheck is not installed — run: just install-shellcheck" >&2
+        exit 1
+    fi
+    if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+        actionlint -format '{{{{range $err := .}}::error file={{{{$err.Filepath}},line={{{{$err.Line}},col={{{{$err.Column}},title=actionlint ({{{{$err.Kind}})::{{{{$err.Message}}{{{{println}}{{{{end}}'
+    else
+        actionlint
+    fi
+
+# Reject newly added files over 1 MB outside docs/assets/.
+[group('dev'), group('pre-commit')]
+check-large-files:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    base_sha="${BASE_SHA:-}"
+    if [ -z "$base_sha" ]; then
+        base_sha="$(git merge-base origin/main HEAD 2>/dev/null || true)"
+    fi
+    if [ -n "$base_sha" ]; then
+        BASE_SHA="$base_sha" HEAD_SHA="${HEAD_SHA:-HEAD}" bash scripts/check-large-files.sh
+    else
+        echo "INFO: no origin/main base ref; skipping committed-range large-file check"
+    fi
+    threshold="${THRESHOLD_BYTES:-1048576}"
+    allow="${ALLOWLIST_PREFIX:-docs/assets/}"
+    failed=0
+    while IFS= read -r -d '' file; do
+        [ -f "$file" ] || continue
+        case "$file" in "${allow}"*) continue ;; esac
+        size="$(wc -c < "$file" | tr -d ' ')"
+        if [ "$size" -gt "$threshold" ]; then
+            echo "FAIL: $file is $size bytes (>${threshold}); not under ${allow}" >&2
+            failed=1
+        fi
+    done < <({ git ls-files -z --modified --others --exclude-standard; git diff -z --cached --name-only --diff-filter=ACMR; } | sort -zu)
+    [ "$failed" -eq 0 ]
+
+# Fail if a press receipt is committed alongside template-receipt-guard.yml.
+[group('dev'), group('pre-commit')]
+check-template-receipt:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -f .github/workflows/template-receipt-guard.yml ] && [ -f press/press-receipt.toml ]; then
+        echo "FAIL: press/press-receipt.toml must not be committed while .github/workflows/template-receipt-guard.yml exists" >&2
+        exit 1
+    fi
+    echo "PASS: template receipt guard satisfied"
+
+# Verify press identity cleanliness via hermetic self-press.
+[group('dev'), group('pre-commit')]
+press-verify:
+    uv run --locked press verify
+
+# Run local CI parity checks for the current OS (override via LOCAL_CI_OS_OVERRIDE=Linux|Darwin; pass --dry-run to preview)
+[group('workflow')]
+[positional-arguments]
+ci-local *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    dry_run=0
+    for arg in "$@"; do
+        case "$arg" in
+            --dry-run) dry_run=1 ;;
+            *) echo "Unknown option for ci-local: $arg (supported: --dry-run)" >&2; exit 2 ;;
+        esac
+    done
+    raw_os="${LOCAL_CI_OS_OVERRIDE:-$(uname -s)}"
+    case "$raw_os" in
+        Darwin|darwin|macOS|macos) target_os="macos" ;;
+        Linux|linux)               target_os="linux" ;;
+        *) echo "Unsupported OS for ci-local: ${raw_os}" >&2; exit 1 ;;
+    esac
+
+    echo "[ci-local] target_os=${target_os} dry_run=${dry_run}"
+
+    run_step() {
+        local label="$1"
+        shift
+        if [ "$dry_run" -eq 1 ]; then
+            printf '[ci-local][dry-run] %s:' "$label"
+            printf ' %q' "$@"
+            printf '\n'
+            return 0
+        fi
+        echo "[ci-local] $label"
+        "$@"
+    }
+
+    require_cmd() {
+        local tool="$1"
+        local hint="$2"
+        if [ "$dry_run" -eq 1 ]; then
+            return 0
+        fi
+        if ! command -v "$tool" >/dev/null 2>&1; then
+            echo "FAIL: missing prerequisite '$tool' — $hint" >&2
+            exit 1
+        fi
+    }
+
+    if [ "$dry_run" -eq 0 ]; then
+        export PATH="$HOME/.local/bin:$HOME/.bun/bin:${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
+        require_cmd uv "install uv: https://docs.astral.sh/uv/"
+        require_cmd just "install just: https://just.systems/"
+        require_cmd taplo "run: just install-taplo"
+        require_cmd actionlint "run: just install-actionlint"
+        require_cmd shellcheck "run: just install-shellcheck"
+        require_cmd gitleaks "run: just install-gitleaks"
+        require_cmd bun "run: bash scripts/install-bun.sh"
+        uv sync --locked --all-extras --all-groups --quiet
+        export UV_NO_SYNC=1
+    fi
+
+    # Static & hygiene checks
+    run_step "typecheck-core" just typecheck-core
+    run_step "lint" just lint
+    run_step "format-check" just format-check
+    run_step "typecheck" just typecheck
+    run_step "bandit" just bandit -q
+    run_step "lint-imports" just lint-imports
+    run_step "tach" just tach
+    run_step "api-check" just api-check --allow-declared-breaking
+    run_step "check-workflows" just check-workflows
+    run_step "check-yaml" just check-yaml --no-warnings
+    run_step "check-toml" just check-toml
+    run_step "check-shell" just check-shell
+    run_step "check-spelling" just check-spelling
+    run_step "check-editorconfig" just check-editorconfig
+    run_step "docs-check" just docs-check
+
+    # PR-gating guards (R4)
+    run_step "check-large-files" just check-large-files
+    run_step "check-template-receipt" just check-template-receipt
+    run_step "press-verify" just press-verify
+    run_step "check-gitleaks" just check-gitleaks range
+
+    if [ "$dry_run" -eq 1 ]; then
+        echo "[ci-local][dry-run] verify-commits (if commits exist ahead of origin/main): just verify-commits origin/main HEAD"
+    else
+        ahead="$(git rev-list --count origin/main..HEAD 2>/dev/null || echo 0)"
+        if [ "$ahead" -gt 0 ]; then
+            if [ ! -f node_modules/@commitlint/cli/cli.js ]; then
+                echo "FAIL: commitlint missing — run: bun install --frozen-lockfile" >&2
+                exit 1
+            fi
+            run_step "verify-commits ($ahead ahead)" just verify-commits origin/main HEAD
+        else
+            echo "[ci-local] SKIP (0 commits ahead of origin/main): verify-commits"
+        fi
+    fi
+
+    # Tests & packaging
+    run_step "test-core" just test-core -q
+    run_step "test-ci" just test-ci
+    run_step "test-release" just test-release
+    run_step "test-otel" just test-otel
+    run_step "pack-check" just pack-check
+    run_step "check-removable (cli)" just check-removable cli
+    run_step "check-removable (web)" just check-removable web
+    run_step "check-removable (cli + web)" just check-removable cli web
+
+    # Platform-specific CI jobs
+    if [ "$target_os" = "linux" ]; then
+        run_step "container-check" just container-check
+    else
+        echo "[ci-local] SKIP (Linux-only): container-check (runs on ubuntu-latest in CI)"
+    fi
+
+    echo "[ci-local] PASS ($target_os)"

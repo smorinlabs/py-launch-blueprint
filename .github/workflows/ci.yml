@@ -327,6 +327,7 @@ jobs:
     env:
       RUFF_OUTPUT_FORMAT: github
       TY_OUTPUT_FORMAT: github
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -362,7 +363,7 @@ jobs:
             needs.changes.outputs.code == 'true' &&
             steps.setup_core.outcome == 'success'
           }}
-        run: uv run --no-sync ty check src/py_launch_blueprint/core/
+        run: just typecheck-core
       - name: Sync locked dev + docs tools (cli & web extras)
         id: setup
         if: ${{ !cancelled() }}
@@ -370,7 +371,7 @@ jobs:
       - name: Ruff check
         id: ruff_check
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
-        run: uv run --no-sync ruff check .
+        run: just lint
       - name: ty check (full package)
         id: ty_full
         if: >-
@@ -379,7 +380,7 @@ jobs:
             needs.changes.outputs.code == 'true' &&
             steps.setup.outcome == 'success'
           }}
-        run: uv run --no-sync ty check src/py_launch_blueprint/
+        run: just typecheck
       - name: Bandit security scan
         id: bandit
         if: >-
@@ -388,10 +389,7 @@ jobs:
             needs.changes.outputs.code == 'true' &&
             steps.setup.outcome == 'success'
           }}
-        run: >-
-          uv run --no-sync bandit -r src/py_launch_blueprint/ -c pyproject.toml -q
-          -f custom
-          --msg-template '::error file={relpath},line={line},title=bandit {test_id}::[{test_id}] {msg} ({severity}/{confidence})'
+        run: just bandit
       - name: import-linter (HEX-30)
         id: import_linter
         if: >-
@@ -400,7 +398,7 @@ jobs:
             needs.changes.outputs.code == 'true' &&
             steps.setup.outcome == 'success'
           }}
-        run: uv run --no-sync lint-imports
+        run: just lint-imports
       - name: tach boundaries (HEX-31)
         id: tach_check
         if: >-
@@ -409,7 +407,7 @@ jobs:
             needs.changes.outputs.code == 'true' &&
             steps.setup.outcome == 'success'
           }}
-        run: uv run --no-sync tach check
+        run: just tach-check
       - name: tach external allow-list (ADR 0020)
         id: tach_external
         if: >-
@@ -418,7 +416,7 @@ jobs:
             needs.changes.outputs.code == 'true' &&
             steps.setup.outcome == 'success'
           }}
-        run: uv run --no-sync tach check-external
+        run: just tach-external
       - name: Public API compatibility (griffe, ADR 0020)
         id: api_compat
         if: >-
@@ -427,9 +425,7 @@ jobs:
             needs.changes.outputs.code == 'true' &&
             steps.setup.outcome == 'success'
           }}
-        run: >-
-          uv run --no-sync python scripts/check_api_compat.py
-          --format github --allow-declared-breaking
+        run: just api-check --format github --allow-declared-breaking
       - name: Actionlint (workflows + embedded ShellCheck)
         id: actionlint
         if: >-
@@ -438,11 +434,7 @@ jobs:
             needs.changes.outputs.workflows == 'true' &&
             steps.setup.outcome == 'success'
           }}
-        run: |
-          # Go template syntax, not shell variable expansion.
-          # shellcheck disable=SC2016
-          actionlint -format \
-            '{{range $err := .}}::error file={{$err.Filepath}},line={{$err.Line}},col={{$err.Column}},title=actionlint ({{$err.Kind}})::{{$err.Message}}{{println}}{{end}}'
+        run: just check-workflows
       - name: YAML lint
         id: yamllint
         if: >-
@@ -451,7 +443,7 @@ jobs:
             needs.changes.outputs.yaml == 'true' &&
             steps.setup.outcome == 'success'
           }}
-        run: uv run --no-sync yamllint --no-warnings -f github -c .yamllint .
+        run: just check-yaml --no-warnings -f github
       - name: Commitlint (humans)
         id: commitlint_humans
         if: >-
@@ -517,9 +509,7 @@ jobs:
             (needs.changes.outputs.docs == 'true' ||
              needs.changes.outputs.code == 'true')
           }}
-        run: >-
-          uv run --no-sync sphinx-build -W -b html docs/source
-          "$RUNNER_TEMP/docs-build"
+        run: just docs-check
       - name: Fast hygiene checks (parallel, zero-interleaving)
         id: hygiene_parallel
         if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
@@ -533,12 +523,12 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           bash scripts/ci-run-parallel.sh "$RUNNER_TEMP/ci-results" -- \
-            "ruff-format|just lint|uv run --no-sync ruff format --check ." \
-            "taplo|just check-toml|taplo check '**/*.toml'" \
-            "shellcheck|just check-shell|bash scripts/check-shell.sh" \
-            "codespell|just check-spelling|uv run --no-sync codespell --toml pyproject.toml" \
-            "editorconfig|just check-editorconfig|uv run --no-sync ec -config .editorconfig-checker.json" \
-            "large-files|bash scripts/check-large-files.sh|bash scripts/check-large-files.sh"
+            "ruff-format|just format-check|just format-check" \
+            "taplo|just check-toml|just check-toml" \
+            "shellcheck|just check-shell|just check-shell" \
+            "codespell|just check-spelling|just check-spelling" \
+            "editorconfig|just check-editorconfig|just check-editorconfig" \
+            "large-files|just check-large-files|just check-large-files"
       - name: Write job summary
         if: ${{ !cancelled() }}
         env:
@@ -603,6 +593,8 @@ jobs:
     permissions:
       contents: read
       id-token: write  # OIDC for tokenless Codecov upload (public repo)
+    env:
+      UV_NO_SYNC: "1"
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.changes.outputs.test_matrix) }}
@@ -616,6 +608,8 @@ jobs:
           python-version: ${{ matrix.python-version }}
           enable-cache: auto
           cache-dependency-glob: "uv.lock"
+      - name: Install just
+        uses: extractions/setup-just@v4
       - name: Run base-only core tests (zero adapter extras)
         id: core_base
         if: >-
@@ -623,7 +617,7 @@ jobs:
           needs.changes.outputs.core == 'true'
         run: |
           uv sync --locked --group dev
-          uv run --no-sync pytest tests/core -q
+          just test-core -q
       - name: Sync dev env (cli + web extras)
         id: setup
         if: ${{ !cancelled() }}
@@ -639,7 +633,7 @@ jobs:
           }}
         shell: bash
         run: >-
-          uv run --no-sync pytest -m "not live" -n auto
+          just test-ci
           --cov=py_launch_blueprint --cov-report=xml
           --junitxml="$RUNNER_TEMP/pytest-junit.xml"
       - name: Run meta tests only (ubuntu / py3.13, non-code PR)
@@ -654,7 +648,7 @@ jobs:
           }}
         shell: bash
         run: >-
-          uv run --no-sync pytest -m "not live" -n auto
+          just test-ci
           tests/meta tests/test_guard.py
           --junitxml="$RUNNER_TEMP/pytest-junit.xml"
       - name: Upload coverage to Codecov
@@ -683,8 +677,7 @@ jobs:
         shell: bash
         run: |
           uv sync --locked --group dev --extra cli --extra web --extra otel
-          uv run --no-sync pytest -m "not live" -n auto \
-            tests/web tests/logging \
+          just test-otel \
             --junitxml="$RUNNER_TEMP/pytest-otel-junit.xml"
       - name: Run affected code tests (cross-OS / py3.14)
         id: pytest_matrix
@@ -715,7 +708,7 @@ jobs:
             targets=(tests/core)
           fi
           echo "Running cross-OS targets: ${targets[*]}"
-          uv run --no-sync pytest -m "not live" -n auto \
+          just test-ci \
             --junitxml="$RUNNER_TEMP/pytest-junit.xml" "${targets[@]}"
       - name: Write job summary
         if: ${{ !cancelled() }}
@@ -747,6 +740,8 @@ jobs:
       needs.changes.outputs.release == 'true'
     permissions:
       contents: read
+    env:
+      UV_NO_SYNC: "1"
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -756,6 +751,8 @@ jobs:
         with:
           enable-cache: auto
           cache-dependency-glob: "uv.lock"
+      - name: Install just
+        uses: extractions/setup-just@v4
       - name: Sync locked dev tools
         id: setup
         run: uv sync --locked --group dev
@@ -768,7 +765,7 @@ jobs:
             (needs.changes.outputs.packaging == 'true' ||
              needs.changes.outputs.release == 'true')
           }}
-        run: uv run --no-sync python scripts/pack_check.py
+        run: just pack-check
       - name: Check removability (cli)
         id: removable_cli
         if: >-
@@ -781,7 +778,7 @@ jobs:
              needs.changes.outputs.web == 'true' ||
              needs.changes.outputs.cli != 'true')
           }}
-        run: bash scripts/check-removable.sh cli
+        run: just check-removable cli
       - name: Check removability (web)
         id: removable_web
         if: >-
@@ -794,7 +791,7 @@ jobs:
              needs.changes.outputs.cli == 'true' ||
              needs.changes.outputs.web != 'true')
           }}
-        run: bash scripts/check-removable.sh web
+        run: just check-removable web
       - name: Check removability (cli + web)
         id: removable_both
         if: >-
@@ -803,7 +800,7 @@ jobs:
             steps.setup.outcome == 'success' &&
             needs.changes.outputs.removable == 'true'
           }}
-        run: bash scripts/check-removable.sh cli web
+        run: just check-removable cli web
       - name: Write job summary
         if: ${{ !cancelled() }}
         env:
@@ -833,10 +830,10 @@ jobs:
           persist-credentials: false
       - name: Install uv
         uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+      - name: Install just
+        uses: extractions/setup-just@v4
       - name: Build and smoke-test the container without registry credentials
-        run: >-
-          uv run --no-project --python 3.13 python
-          scripts/publish_container.py check
+        run: just container-check
 
   # WL-006 - single aggregate gate for branch protection on ubuntu-slim (0.333x).
   # Skipped jobs count as success; anything that failed or was cancelled fails
