@@ -64,7 +64,7 @@ jobs:
         env:
           BRANCH: ${{ steps.prepare.outputs.branch }}
 
-      - name: Diagnose and repair with Muse Spark
+      - name: Diagnose and repair with Muse
         id: muse
         if: steps.prepare.outputs.should_run == 'true'
         uses: anthropics/claude-code-action@f3b070c88125d33dbae5653df5f143101d4ea9dc # v1; CLI 2.1.325
@@ -102,7 +102,7 @@ jobs:
             --permission-mode dontAsk
             --allowedTools "Read,Glob,Grep,WebFetch,WebSearch,ToolSearch,ListMcpResourcesTool,ReadMcpResourceTool,LSP,WaitForMcpServers,CronList,ListAgents,TaskGet,TaskList,mcp__github_ci__get_ci_status,mcp__github_ci__get_workflow_run_details,mcp__github_ci__download_job_log"
             --disallowedTools "Bash,PowerShell,MultiEdit,NotebookEdit,Agent,Task,Skill,mcp__github_file_ops__commit_files,mcp__github_file_ops__delete_files"
-            --max-turns 20
+            --max-turns 32
 
       - name: Validate repair before publication
         id: validate

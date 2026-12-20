@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-MODEL = "muse-spark-1.3-contributor"
+MODEL = "muse-ember-1.1"
 # Only the environment variable name, never its value. CodeQL treats a value
 # assigned to a secret- or key-named variable as sensitive, so this name avoids both.
 PROVIDER_ENV = "META_MUSE_CI_API_KEY"
@@ -524,7 +524,7 @@ def prepare(mode: str, environ=os.environ) -> None:
                   "Use the actual discovered tool names and fields; never guess them or discover schemas by posting. "
                   "Never post trial, test, placeholder, or schema-discovery comments. "
                   + comment_scope +
-                  "The turn limit is 24. Reserve the final two turns for the final update_claude_comment call and its result. "
+                  "The turn limit is 48. Batch independent read/search calls. Reserve the final two turns for the final update_claude_comment call and its result. "
                   "If the budget is running low, stop further discovery and publish the findings or answer already established. "
                   "Complete that final tool update before the turn limit so publication can be verified directly. "
                   "Report only checks actually run; do not claim tests passed.\n"
