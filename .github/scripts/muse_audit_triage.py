@@ -482,9 +482,10 @@ def validate_audited_policy(root: Path, base: str, model: str, organization: str
         historic_model = historic.get("model")
         if isinstance(historic_model, str) and historic_model.startswith("model_api/"):
             historic_model = historic_model.removeprefix("model_api/")
-        historic_model_ok = (
-            historic_model == model
-            or (historic_model in RETIRED_MODELS and model in MODELS)
+        historic_model_ok = historic_model == model or (
+            isinstance(historic_model, str)
+            and historic_model in RETIRED_MODELS
+            and model in MODELS
         )
         if not historic_model_ok or historic.get("organization") != organization:
             raise RefusalError("Audited triage policy selects a different model or organization")
