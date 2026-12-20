@@ -34,7 +34,7 @@ for executable configuration.
 `audit-triage.yml` handles failed default-branch `weekly-audit` schedule runs and
 explicit replays of failed schedule or dispatch runs. `MUSE_CI_ENABLED` retains
 its existing activation role. The job uses the official Anthropic Claude Code
-Action with Muse Spark 1.3 Contributor; unrelated Claude workflows are unchanged.
+Action with Muse Ember 1.1; unrelated Claude workflows are unchanged.
 
 Trusted current-default tooling in `.github/scripts/muse_audit_triage.py` and
 `.github/muse-audit-triage/` validates the target run before freezing its audited
