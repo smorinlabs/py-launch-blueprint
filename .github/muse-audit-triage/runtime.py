@@ -17,7 +17,7 @@ import urllib.parse
 import urllib.request
 import uuid
 
-MODEL = "muse-spark-1.3-contributor"
+MODEL = "muse-ember-1.1"
 # Only the environment variable name, never its value. CodeQL treats a value
 # assigned to a secret- or key-named variable as sensitive, so this name avoids both.
 PROVIDER_ENV = "META_MUSE_CI_API_KEY"

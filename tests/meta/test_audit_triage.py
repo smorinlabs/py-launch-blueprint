@@ -55,7 +55,7 @@ def test_triage_job_permissions_are_minimal():
 
 def test_muse_credential_is_scoped_to_agent_and_presence_check():
     holders = {
-        "Diagnose and repair with Muse Spark",
+        "Diagnose and repair with Muse",
         "Check Meta credential is configured",
     }
     for step in _job()["steps"]:
@@ -87,7 +87,7 @@ def test_validation_reports_even_when_the_agent_fails():
 
 
 def test_agent_prompt_uses_the_action_input_without_shell_interpolation():
-    agent = _step_named("Diagnose and repair with Muse Spark")
+    agent = _step_named("Diagnose and repair with Muse")
     assert agent["with"]["prompt"] == "${{ steps.prepare.outputs.prompt }}"
     assert "run" not in agent
     assert (
@@ -382,7 +382,7 @@ def test_agent_profile_is_docs_only_and_locked_down():
     assert profile["disableAllHooks"] is True
     assert profile["autoMemoryEnabled"] is False
     assert profile["claudeMdExcludes"] == ["**"]
-    agent = _step_named("Diagnose and repair with Muse Spark")
+    agent = _step_named("Diagnose and repair with Muse")
     args = shlex.split(agent["with"]["claude_args"])
     assert args[args.index("--permission-mode") + 1] == "dontAsk"
     approved = args[args.index("--allowedTools") + 1].split(",")
@@ -394,7 +394,7 @@ def test_agent_profile_is_docs_only_and_locked_down():
 def test_policy_pins_model_and_organization():
     policy = json.loads((ROOT / ".github/muse-audit-triage/policy.json").read_text())
     assert policy["schema_version"] == 2
-    assert policy["model"] == "muse-spark-1.3-contributor"
+    assert policy["model"] == "muse-ember-1.1"
     assert policy["model"] in audit_triage.MODELS
     assert policy["organization"] == "smorinlabs"
     assert policy["max_findings_bytes"] == 20000
@@ -532,7 +532,7 @@ def test_trusted_current_helper_prepares_the_historical_snapshot():
         prepare["env"]["MUSE_TRIAGE_TRUSTED_SHA"]
         == "${{ steps.checkout.outputs.commit }}"
     )
-    agent = _step_named("Diagnose and repair with Muse Spark")
+    agent = _step_named("Diagnose and repair with Muse")
     for name in (
         "ANTHROPIC_MODEL",
         "ANTHROPIC_DEFAULT_OPUS_MODEL",
