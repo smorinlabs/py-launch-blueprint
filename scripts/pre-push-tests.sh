@@ -65,5 +65,13 @@ if base="$(resolve_base_ref)"; then
     fi
 fi
 
+# Scrub Git's repository-binding env vars (GIT_DIR, GIT_WORK_TREE,
+# GIT_INDEX_FILE, etc.) exported by `git push` so nested `git init` /
+# `git commit` calls inside pytest temp-repo tests never target or mutate
+# the real repository or race with parallel `press verify`.
+while IFS= read -r git_var; do
+    [ -n "$git_var" ] && unset "$git_var"
+done < <(git rev-parse --local-env-vars)
+
 echo '[pre-push-tests] Running full non-live suite (-m "not live" -n auto)...'
 exec uv run --no-sync pytest -m "not live" -n auto -q --tb=short --no-header

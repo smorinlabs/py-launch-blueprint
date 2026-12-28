@@ -174,3 +174,33 @@ def test_pre_push_script_runs_full_non_live_suite_on_code_and_fails_closed(tmp_p
     res_empty = _run_prepush(repo, bin_dir)
     assert res_empty.returncode == 0
     assert log_file.exists()
+
+
+def test_pre_push_script_scrubs_git_local_env_vars_before_pytest(tmp_path):
+    repo = _init_git_repo_with_origin(tmp_path)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    env_dump = tmp_path / "uv_env.txt"
+    uv_shim = bin_dir / "uv"
+    uv_shim.write_text(
+        f'#!/usr/bin/env bash\nenv | grep "^GIT_" > "{env_dump}" || true\nexit 0\n',
+        encoding="utf-8",
+    )
+    uv_shim.chmod(uv_shim.stat().st_mode | stat.S_IXUSR)
+
+    res = _run_prepush(
+        repo,
+        bin_dir,
+        extra_env={
+            "GIT_DIR": str(repo / ".git"),
+            "GIT_WORK_TREE": str(repo),
+            "GIT_INDEX_FILE": str(repo / ".git" / "index"),
+            "GIT_PREFIX": "",
+        },
+    )
+    assert res.returncode == 0, res.stdout + res.stderr
+    leaked = env_dump.read_text(encoding="utf-8").strip()
+    assert "GIT_DIR=" not in leaked
+    assert "GIT_WORK_TREE=" not in leaked
+    assert "GIT_INDEX_FILE=" not in leaked
+    assert "GIT_PREFIX=" not in leaked
