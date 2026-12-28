@@ -309,6 +309,12 @@ alias li := lint-imports
 
 alias t := test
 
+# Run fast diff-based selective tests for changed files (or <merge-base>..HEAD when clean)
+[group('test'), group('dev')]
+[positional-arguments]
+@test-changed *args:
+    uv run --extra cli --extra web python scripts/test_changed.py "$@"
+
 # Run CI/local-parity pytest suite (includes slow tests, excludes live tests)
 [group('test'), group('dev')]
 [positional-arguments]
@@ -346,11 +352,19 @@ alias t := test
 @open-coverage-report:
     if command -v open >/dev/null 2>&1; then open htmlcov/index.html; else xdg-open htmlcov/index.html; fi
 
-# Run all checks
-[group('test'), group('dev'), group('quick start')]
+# Private: parallel sub-checks invoked by `check` after a single upfront `.venv` sync.
+[private]
 [parallel]
-@check: test test-release lint typecheck lint-imports tach check-yaml check-spelling check-editorconfig check-shell
+@_check-parallel: test test-release lint typecheck lint-imports tach check-yaml check-spelling check-editorconfig check-shell
     echo "All checks passed!"
+
+# Run all checks (syncs `.venv` once upfront so parallel `uv run` jobs never race)
+[group('test'), group('dev'), group('quick start')]
+check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    uv sync --locked --group dev --extra cli --extra web --quiet
+    UV_NO_SYNC=1 "{{just_executable()}}" _check-parallel
 
 alias ca := check
 
