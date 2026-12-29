@@ -40,16 +40,40 @@ def _body(recipe):
     )
 
 
-def test_check_runs_its_dependencies_in_parallel():
-    assert "parallel" in _recipes()["check"]["attributes"]
+def test_check_syncs_venv_once_then_runs_dependencies_in_parallel():
+    recipes = _recipes()
+    check_body = _body(recipes["check"])
+    assert "uv sync --locked --group dev --extra cli --extra web" in check_body
+    assert "UV_NO_SYNC=1" in check_body
+    assert "_check-parallel" in check_body
+
+    parallel_recipe = recipes["_check-parallel"]
+    assert "parallel" in parallel_recipe["attributes"]
+    dep_names = {dep["recipe"] for dep in parallel_recipe["dependencies"]}
+    assert {
+        "test",
+        "test-release",
+        "lint",
+        "typecheck",
+        "lint-imports",
+        "tach",
+        "check-yaml",
+        "check-spelling",
+        "check-editorconfig",
+        "check-shell",
+    } <= dep_names
 
 
 def test_pytest_recipe_installs_cli_and_web_extras():
-    # A cold .venv without the cli and web extras skips tests/cli and tests/web;
-    # under [parallel] the outcome would depend on whether `typecheck` installed
-    # them first.
+    # Standalone `just test` still installs cli and web extras on a cold .venv;
+    # under `just check`, `UV_NO_SYNC=1` reuses the single upfront sync.
     body = _body(_recipes()["test"])
     assert "uv run --extra cli --extra web pytest" in body
+
+
+def test_changed_recipe_invokes_selective_runner():
+    body = _body(_recipes()["test-changed"])
+    assert "uv run --extra cli --extra web python scripts/test_changed.py" in body
 
 
 def test_release_recipe_uses_the_parallel_runner():

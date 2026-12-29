@@ -38,7 +38,8 @@ clones, containers, and remote agent sessions start without it — run
 | Sync dev env | `uv sync --locked --group dev --extra cli --extra web` (PEP 735 — not `pip install '.[dev]'`) |
 | All checks | `just check` |
 | Run core tests (base only) | `just test-core` (zero CLI/web extras required) |
-| Run tests | `just test` (`uv run --extra cli --extra web pytest`; default excludes `slow`/`live` markers per ITM-046; full: `pytest -m ""`; parallel: add `-n auto`) |
+| Run changed tests (inner loop) | `just test-changed [base]` (stateless `pytest-impacted` + `tests/meta/` routing; covers staged/unstaged/untracked or `<merge-base>..HEAD` when clean; docs-only exits `0`) |
+| Run tests | `just test` (`uv run --extra cli --extra web pytest`; default excludes `slow`/`live` markers per ITM-046; full: `pytest -m ""`; parallel: `just test-ci` or `-n auto`) |
 | Run one test | `pytest tests/test_file.py::test_name` |
 | Lint | `uv run ruff check .` |
 | Format | `just format` or `uv run ruff format src/py_launch_blueprint/` |
@@ -80,9 +81,12 @@ workflow enforce it).
      + yamllint + actionlint (workflows) + shellcheck (shell scripts) + codespell + ruff check/format
      + taplo (TOML) + `uv lock --check` (lockfile freshness) + large-files
      guard (1 MB).
-   - **pre-push** (slower, full-tree) → gitleaks range scan + bandit + ty
+   - **pre-push** (slower, full-tree) → serial `sync-env` (`uv sync --locked --group dev --extra cli --extra web`) then parallel `uv run --no-sync`: gitleaks range scan + bandit + ty
      typecheck + import-linter + tach + openapi-snapshot (web-layer gated)
-     + press verify (the hermetic self-press drift guard).
+     + press verify (the hermetic self-press drift guard) + full non-live
+     pytest suite (`-m "not live" -n auto`, docs-only fast-skip; escape
+     hatches `PLBP_PREPUSH_TESTS=0` or `LEFTHOOK_EXCLUDE=test` keep
+     `gitleaks-range` active).
 
    Hooks mirror CI; CI is the authority (ADR 0018). Boundaries (import-linter
    + tach) are gated by the `typecheck` CI job, so a `--no-verify`

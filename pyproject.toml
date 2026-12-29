@@ -123,11 +123,13 @@ dev = [
   "tach>=0.35.0",
   "griffe>=1.0",                 # ADR 0020 — static Python public-API compatibility checks
   # Testing-strategy shortlist (ADR-0019).
-  "pytest-xdist>=3.6",     # WL-008 — parallel test execution (`-n auto`)
-  "pytest-timeout>=2.3",   # WL-009 — per-test timeout guard (hung test fails loud)
-  "pytest-randomly>=3.15", # WL-010 — randomized order surfaces inter-test coupling
-  "hypothesis>=6.100",     # WL-013 — property-based tests at parse/serialize seams
-  "responses>=0.25",       # HEX-40 — HTTP mock for the port-contract suite
+  "pytest-xdist>=3.6",          # WL-008 — parallel test execution (`-n auto`)
+  "pytest-timeout>=2.3",        # WL-009 — per-test timeout guard (hung test fails loud)
+  "pytest-randomly>=3.15",      # WL-010 — randomized order surfaces inter-test coupling
+  "hypothesis>=6.100",          # WL-013 — property-based tests at parse/serialize seams
+  "responses>=0.25",            # HEX-40 — HTTP mock for the port-contract suite
+  "pytest-impacted>=0.47.3",    # TIA — stateless AST import-graph selective test runner
+  "pytest-impacted-rs>=0.47.3", # Rust parser accelerator for pytest-impacted
   "template-press==5.0.0",
 ]
 
