@@ -32,14 +32,8 @@ is_strict_docs_only() {
     return 0
 }
 
-resolve_base_ref() {
+resolve_default_base() {
     local candidate
-    if candidate="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)" \
-        && [ -n "$candidate" ] \
-        && git rev-parse --verify --quiet "${candidate}^{commit}" >/dev/null 2>&1; then
-        printf '%s\n' "$candidate"
-        return 0
-    fi
     if candidate="$(git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null)" \
         && [ -n "$candidate" ] \
         && git rev-parse --verify --quiet "${candidate}^{commit}" >/dev/null 2>&1; then
@@ -55,11 +49,62 @@ resolve_base_ref() {
     return 1
 }
 
-if base="$(resolve_base_ref)"; then
-    if mb="$(git merge-base "$base" HEAD 2>/dev/null)" && [ -n "$mb" ]; then
-        changed="$(git diff --no-renames --name-only "${mb}..HEAD" 2>/dev/null || true)"
-        if [ -n "$changed" ] && is_strict_docs_only "$changed"; then
-            echo "[pre-push-tests] SKIP: docs-only diff (${base} ${mb:0:7}..HEAD)"
+is_zero_oid() {
+    [[ "$1" =~ ^0+$ ]]
+}
+
+check_ref_update_docs_only() {
+    local local_oid="$1"
+    local remote_oid="$2"
+    local base_ref mb changed
+
+    git rev-parse --verify --quiet "${local_oid}^{commit}" >/dev/null 2>&1 || return 1
+
+    if ! is_zero_oid "$remote_oid"; then
+        git rev-parse --verify --quiet "${remote_oid}^{commit}" >/dev/null 2>&1 || return 1
+        mb="$(git merge-base "$remote_oid" "$local_oid" 2>/dev/null)" || return 1
+    else
+        base_ref="$(resolve_default_base)" || return 1
+        mb="$(git merge-base "$base_ref" "$local_oid" 2>/dev/null)" || return 1
+    fi
+
+    [ -n "$mb" ] || return 1
+    changed="$(git diff --no-renames --name-only "${mb}..${local_oid}" 2>/dev/null)" || return 1
+    [ -n "$changed" ] && is_strict_docs_only "$changed"
+}
+
+# Inspect every pushed ref from Git's pre-push stdin protocol:
+#   <local_ref> <local_oid> <remote_ref> <remote_oid>
+# Skip only when stdin provides pushed refs and every non-deletion update is
+# verified strictly docs-only. Interactive TTY / manual `--force` runs without
+# piped ref lines fail closed without blocking on stdin.
+if [ ! -t 0 ]; then
+    lines=0
+    non_delete_updates=0
+    all_docs_only=1
+    while IFS=' ' read -r local_ref local_oid remote_ref remote_oid _rest || [ -n "${local_ref:-}" ]; do
+        [ -n "${local_ref:-}" ] || continue
+        lines=$((lines + 1))
+        if [ -z "${local_oid:-}" ] || [ -z "${remote_ref:-}" ] || [ -z "${remote_oid:-}" ]; then
+            all_docs_only=0
+            continue
+        fi
+        if is_zero_oid "$local_oid"; then
+            continue
+        fi
+        non_delete_updates=$((non_delete_updates + 1))
+        if [ "$all_docs_only" -eq 1 ] && ! check_ref_update_docs_only "$local_oid" "$remote_oid"; then
+            all_docs_only=0
+        fi
+    done
+
+    if [ "$lines" -gt 0 ]; then
+        if [ "$non_delete_updates" -eq 0 ]; then
+            echo "[pre-push-tests] SKIP: ref deletion only (no commits pushed)"
+            exit 0
+        fi
+        if [ "$all_docs_only" -eq 1 ]; then
+            echo "[pre-push-tests] SKIP: docs-only push (${non_delete_updates} ref(s))"
             exit 0
         fi
     fi

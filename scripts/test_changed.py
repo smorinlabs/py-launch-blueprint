@@ -255,23 +255,36 @@ def resolve_default_base(*, root: Path = ROOT) -> str | None:
     return None
 
 
+class GitQueryError(RuntimeError):
+    """Raised when a git query fails and diff scope must fail closed."""
+
+
+def _run_git_checked(*args: str, cwd: Path) -> str:
+    res = _git(*args, cwd=cwd)
+    if res.returncode != 0:
+        detail = (res.stderr or res.stdout).strip() or f"exit {res.returncode}"
+        raise GitQueryError(f"git {args[0]} failed ({detail})")
+    return res.stdout
+
+
 def working_tree_changes(*, root: Path = ROOT) -> list[str]:
     """Return sorted POSIX paths for staged, unstaged, and untracked files."""
     paths: set[str] = set()
-    staged = _git("diff", "--cached", "--no-renames", "--name-only", "-z", cwd=root)
-    if staged.returncode == 0:
-        paths.update(_split_nul_paths(staged.stdout))
-    unstaged = _git("diff", "--no-renames", "--name-only", "-z", cwd=root)
-    if unstaged.returncode == 0:
-        paths.update(_split_nul_paths(unstaged.stdout))
-    untracked = _git("ls-files", "--others", "--exclude-standard", "-z", cwd=root)
-    if untracked.returncode == 0:
-        paths.update(_split_nul_paths(untracked.stdout))
+    staged = _run_git_checked(
+        "diff", "--cached", "--no-renames", "--name-only", "-z", cwd=root
+    )
+    paths.update(_split_nul_paths(staged))
+    unstaged = _run_git_checked("diff", "--no-renames", "--name-only", "-z", cwd=root)
+    paths.update(_split_nul_paths(unstaged))
+    untracked = _run_git_checked(
+        "ls-files", "--others", "--exclude-standard", "-z", cwd=root
+    )
+    paths.update(_split_nul_paths(untracked))
     return sorted(paths)
 
 
 def _committed_diff(merge_base_sha: str, *, root: Path = ROOT) -> list[str]:
-    res = _git(
+    out = _run_git_checked(
         "diff",
         "--no-renames",
         "--name-only",
@@ -279,9 +292,7 @@ def _committed_diff(merge_base_sha: str, *, root: Path = ROOT) -> list[str]:
         f"{merge_base_sha}..HEAD",
         cwd=root,
     )
-    if res.returncode != 0:
-        return []
-    return sorted(set(_split_nul_paths(res.stdout)))
+    return sorted(set(_split_nul_paths(out)))
 
 
 def resolve_diff_scope(base: str | None = None, *, root: Path = ROOT) -> DiffScope:
@@ -293,11 +304,19 @@ def resolve_diff_scope(base: str | None = None, *, root: Path = ROOT) -> DiffSco
             full_fallback_reason="not a git repository",
         )
 
-    wt_files = working_tree_changes(root=root)
+    if base is not None and _peeled_commit(base, root=root) is None:
+        raise ValueError(f"base ref not found: {base!r}")
+
+    try:
+        wt_files = working_tree_changes(root=root)
+    except GitQueryError as err:
+        return DiffScope(
+            label=f"base={base}" if base is not None else "working-tree",
+            changed_files=(),
+            full_fallback_reason=str(err),
+        )
 
     if base is not None:
-        if _peeled_commit(base, root=root) is None:
-            raise ValueError(f"base ref not found: {base!r}")
         mb = _merge_base(base, root=root)
         if mb is None:
             return DiffScope(
@@ -305,7 +324,14 @@ def resolve_diff_scope(base: str | None = None, *, root: Path = ROOT) -> DiffSco
                 changed_files=tuple(wt_files),
                 full_fallback_reason=f"no merge-base with {base} (shallow/unrelated)",
             )
-        committed = _committed_diff(mb, root=root)
+        try:
+            committed = _committed_diff(mb, root=root)
+        except GitQueryError as err:
+            return DiffScope(
+                label=f"base={base}",
+                changed_files=tuple(wt_files),
+                full_fallback_reason=str(err),
+            )
         combined = sorted(set(committed) | set(wt_files))
         suffix = f"{mb[:7]}..working-tree" if wt_files else f"{mb[:7]}..HEAD"
         return DiffScope(label=f"base={base} ({suffix})", changed_files=tuple(combined))
@@ -334,7 +360,14 @@ def resolve_diff_scope(base: str | None = None, *, root: Path = ROOT) -> DiffSco
             ),
         )
 
-    committed = _committed_diff(mb, root=root)
+    try:
+        committed = _committed_diff(mb, root=root)
+    except GitQueryError as err:
+        return DiffScope(
+            label=f"clean-tree ({default_base})",
+            changed_files=(),
+            full_fallback_reason=str(err),
+        )
     return DiffScope(
         label=f"clean-tree ({default_base} {mb[:7]}..HEAD)",
         changed_files=tuple(committed),
@@ -579,6 +612,13 @@ def plan_selection(
     selected: set[str] = set()
     py_for_graph: list[str] = []
 
+    try:
+        pkg_prefix: str | None = f"{discover_package_relpath(root=root)}/"
+    except FileNotFoundError:
+        pkg_prefix = None
+    boundary_test = "tests/meta/test_library_boundaries.py"
+    has_boundary_test = (root / boundary_test).is_file()
+
     for path in changed:
         if is_docs_only_path(path):
             continue
@@ -592,6 +632,14 @@ def plan_selection(
                         selected.add(target)
 
         if path.endswith(".py"):
+            # Boundary tests scan package .py files via rglob() rather than imports,
+            # so unimported/new package modules must still trigger them.
+            if (
+                has_boundary_test
+                and pkg_prefix is not None
+                and path.startswith(pkg_prefix)
+            ):
+                selected.add(boundary_test)
             # Any changed/deleted subdir conftest.py impacts all tests beneath it.
             if path.startswith("tests/") and path.endswith("/conftest.py"):
                 subdir = root / Path(path).parent
@@ -636,6 +684,16 @@ def plan_selection(
 def _has_xdist_flag(pytest_args: list[str]) -> bool:
     for arg in pytest_args:
         if arg == "-n" or arg.startswith(("-n", "--numprocesses")):
+            return True
+    return False
+
+
+def _has_user_filter_flag(pytest_args: list[str]) -> bool:
+    """Return True when the caller passed explicit pytest selection filters."""
+    for arg in pytest_args:
+        if arg in {"-k", "-m", "--keyword", "--markexpr"}:
+            return True
+        if arg.startswith(("-k", "-m", "--keyword=", "--markexpr=")):
             return True
     return False
 
@@ -742,6 +800,7 @@ def main(argv: list[str] | None = None, *, root: Path = ROOT) -> int:
     if (
         proc.returncode == PYTEST_NO_TESTS_COLLECTED
         and plan.full_fallback_reason is None
+        and not _has_user_filter_flag(extra_pytest_args)
     ):
         print(
             "[test-changed] pytest collected 0 matching tests (exit 5 -> 0)",

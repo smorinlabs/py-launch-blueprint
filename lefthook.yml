@@ -206,4 +206,5 @@ pre-push:
           # Docs-only diffs fast-skip; escape hatches: `PLBP_PREPUSH_TESTS=0` or
           # `LEFTHOOK_EXCLUDE=test` (both keep `gitleaks-range` active).
           - name: test
+            use_stdin: true
             run: bash scripts/pre-push-tests.sh

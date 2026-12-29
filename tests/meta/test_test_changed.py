@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import shutil
 import subprocess
 import sys
@@ -12,6 +13,22 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "test_changed.py"
+
+
+@pytest.fixture(autouse=True)
+def _scrub_git_env(monkeypatch):
+    """Prevent inherited git-hook GIT_* env vars from binding temp repos."""
+    for key in list(os.environ):
+        if key.startswith("GIT_") and key != "GIT_EXEC_PATH":
+            monkeypatch.delenv(key, raising=False)
+
+
+def _clean_git_env() -> dict[str, str]:
+    return {
+        k: v
+        for k, v in os.environ.items()
+        if not k.startswith("GIT_") or k == "GIT_EXEC_PATH"
+    }
 
 
 def _load_module():
@@ -30,8 +47,9 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
     git = shutil.which("git")
     assert git is not None
     return subprocess.run(  # noqa: S603
-        [git, *args],
+        [git, "-c", "commit.gpgsign=false", *args],
         cwd=repo,
+        env=_clean_git_env(),
         text=True,
         capture_output=True,
         check=True,
@@ -128,6 +146,7 @@ def test_working_tree_staged_unstaged_and_untracked(tmp_path):
     assert set(plan.test_files) == {
         "tests/core/test_alpha.py",
         "tests/core/test_brand_new.py",
+        "tests/meta/test_library_boundaries.py",
     }
     assert "tests/core/test_beta.py" not in plan.test_files
 
@@ -154,7 +173,10 @@ def test_clean_tree_falls_back_to_merge_base_and_handles_detached_head(tmp_path)
     assert scope.changed_files == ("src/demo_pkg/core/beta.py",)
 
     plan = mod.plan_selection(scope, root=repo)
-    assert plan.test_files == ("tests/core/test_beta.py",)
+    assert set(plan.test_files) == {
+        "tests/core/test_beta.py",
+        "tests/meta/test_library_boundaries.py",
+    }
 
 
 def test_explicit_base_combines_committed_and_working_tree_and_rejects_invalid(
@@ -330,3 +352,54 @@ def test_adaptive_parallelism_and_exit_code_5_translation(
     out = capsys.readouterr().out
     assert rc == 0
     assert "exit 5 -> 0" in out
+
+    # Explicit user filter flags (-k / -m) must preserve pytest exit code 5.
+    for extra in (
+        ["-k", "typo"],
+        ["-ktypo"],
+        ["--keyword=typo"],
+        ["-m", "slow"],
+        ["--markexpr", "slow"],
+    ):
+        rc_filtered = mod.main(["--", *extra], root=repo)
+        assert rc_filtered == 5, f"expected exit 5 preserved for {extra!r}"
+
+
+def test_unimported_new_package_module_selects_library_boundaries(tmp_path):
+    mod = _load_module()
+    repo = _init_sample_repo(tmp_path)
+
+    # Brand-new unimported module under src/demo_pkg/core/ has no import edges
+    # to any test, yet test_library_boundaries.py scans package files via rglob().
+    unimported = repo / "src" / "demo_pkg" / "core" / "unimported.py"
+    unimported.write_text("import requests\n", encoding="utf-8")
+
+    scope = mod.resolve_diff_scope(root=repo)
+    plan = mod.plan_selection(scope, root=repo)
+    assert plan.full_fallback_reason is None
+    assert plan.skip_reason is None
+    assert plan.test_files == ("tests/meta/test_library_boundaries.py",)
+
+
+def test_git_query_failure_fails_closed_to_full_suite(tmp_path, monkeypatch):
+    mod = _load_module()
+    repo = _init_sample_repo(tmp_path)
+
+    real_git = mod._git
+
+    def _failing_diff(*args, cwd=mod.ROOT):
+        if args and args[0] == "diff":
+            return subprocess.CompletedProcess(
+                ["git", *args],
+                returncode=128,
+                stdout="",
+                stderr="fatal: bad object HEAD",
+            )
+        return real_git(*args, cwd=cwd)
+
+    monkeypatch.setattr(mod, "_git", _failing_diff)
+    scope = mod.resolve_diff_scope(root=repo)
+    assert scope.full_fallback_reason is not None
+    assert "git diff failed" in scope.full_fallback_reason
+    plan = mod.plan_selection(scope, root=repo)
+    assert plan.full_fallback_reason is not None
