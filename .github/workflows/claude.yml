@@ -17,7 +17,10 @@ jobs:
       (github.event_name == 'pull_request_review_comment' && contains(github.event.comment.body, '@claude')) ||
       (github.event_name == 'pull_request_review' && contains(github.event.review.body, '@claude')) ||
       (github.event_name == 'issues' && (contains(github.event.issue.body, '@claude') || contains(github.event.issue.title, '@claude')))
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    # Keep on a GitHub-hosted runner: this workflow can receive release or AI keys.
+    # Do not move it to Luxor, Blacksmith, or another third-party runner.
+    # RUNNER_PROTECTED_UBUNTU must only ever name a GitHub-hosted runner.
+    runs-on: ${{ vars.RUNNER_PROTECTED_UBUNTU || 'ubuntu-latest' }}
     permissions:
       contents: write
       pull-requests: write

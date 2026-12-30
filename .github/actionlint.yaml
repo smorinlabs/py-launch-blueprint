@@ -62,6 +62,7 @@ self-hosted-runner:
 config-variables:
   - RUNNER_SLIM
   - RUNNER_UBUNTU
+  - RUNNER_PROTECTED_UBUNTU
   - RUNNER_MACOS
   - RUNNER_WINDOWS
   # Optional CI PR overrides: `full` runs all surfaces; `linux-only` skips

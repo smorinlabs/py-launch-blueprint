@@ -35,7 +35,10 @@ permissions: {}
 
 jobs:
   security-review:
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    # Keep on a GitHub-hosted runner: this workflow can receive the Safety API key.
+    # Do not move it to Luxor, Blacksmith, or another third-party runner.
+    # RUNNER_PROTECTED_UBUNTU must only ever name a GitHub-hosted runner.
+    runs-on: ${{ vars.RUNNER_PROTECTED_UBUNTU || 'ubuntu-latest' }}
     environment: security-review
     permissions:
       contents: read
