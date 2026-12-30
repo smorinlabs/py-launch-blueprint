@@ -242,6 +242,29 @@ pinned in the dev group that CI uses (`uv run ty`); treat CI as authoritative.
 When validating the LSP outside Claude Code, smoke-test the same server command
 with JSON-RPC `initialize`/`shutdown` against `uvx ty@latest server`.
 
+## CI runners: change variables, not workflows
+
+Most jobs pick their runner through a repository variable with a GitHub-hosted default. The rest
+have a fixed GitHub-hosted label. To run a private repository's CI on Luxor, Blacksmith, or another
+provider, set the variables with `gh variable set NAME --repo OWNER/REPO --body LABEL`. To return
+to GitHub, delete them.
+
+| Variable | Controls | Default |
+|---|---|---|
+| `RUNNER_UBUNTU` | Standard Linux jobs, including container image publishing | `ubuntu-latest` |
+| `RUNNER_SLIM` | Small jobs: CI change detection, `ci-ok`, CodeQL visibility check | `ubuntu-slim` |
+| `RUNNER_MACOS` | The macOS leg of the CI test matrix | `macos-latest` |
+| `RUNNER_WINDOWS` | The Windows leg of the CI test matrix | `windows-latest` |
+| `RUNNER_PROTECTED_UBUNTU` | Release, package publish, Claude, security scan, and contributor jobs | `ubuntu-latest` |
+
+- Never edit `runs-on` to change provider, and never run `luxor runners migrate`.
+- Set variables on one repository, never on the organization.
+- In a public repository, including the template itself, leave every runner variable unset.
+- Leave `RUNNER_PROTECTED_*` unset everywhere. Those jobs can receive keys or publish, and stay on
+  GitHub.
+- A new job uses the same expression as its neighbors. Declare a new variable under
+  `config-variables` in `.github/actionlint.yaml`.
+
 ## Releases
 
 `release-please` opens a release PR on every push to `main`; merging the PR
