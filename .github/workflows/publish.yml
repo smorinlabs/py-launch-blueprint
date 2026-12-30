@@ -18,7 +18,10 @@ jobs:
   # upload dist/ as artifact for downstream jobs.
   build:
     name: build
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    # Keep on a GitHub-hosted runner: this job makes the packages the publish jobs upload.
+    # Do not move it to Luxor, Blacksmith, or another third-party runner.
+    # RUNNER_PROTECTED_UBUNTU must only ever name a GitHub-hosted runner.
+    runs-on: ${{ vars.RUNNER_PROTECTED_UBUNTU || 'ubuntu-latest' }}
     permissions:
       contents: read
     steps:
