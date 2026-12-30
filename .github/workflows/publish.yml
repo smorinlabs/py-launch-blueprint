@@ -77,7 +77,10 @@ jobs:
   publish-testpypi:
     name: publish-testpypi
     needs: build
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    # Keep on a GitHub-hosted runner: this job can get a token that publishes to TestPyPI.
+    # Do not move it to Luxor, Blacksmith, or another third-party runner.
+    # RUNNER_PROTECTED_UBUNTU must only ever name a GitHub-hosted runner.
+    runs-on: ${{ vars.RUNNER_PROTECTED_UBUNTU || 'ubuntu-latest' }}
     environment: testpypi
     permissions:
       id-token: write  # Trusted Publishing only needs this
@@ -99,7 +102,10 @@ jobs:
   publish-pypi:
     name: publish-pypi
     needs: publish-testpypi
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    # Keep on a GitHub-hosted runner: this job can get a token that publishes to PyPI.
+    # Do not move it to Luxor, Blacksmith, or another third-party runner.
+    # RUNNER_PROTECTED_UBUNTU must only ever name a GitHub-hosted runner.
+    runs-on: ${{ vars.RUNNER_PROTECTED_UBUNTU || 'ubuntu-latest' }}
     environment: pypi
     permissions:
       id-token: write

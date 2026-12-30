@@ -37,7 +37,10 @@ jobs:
       && github.event.pull_request.user.type != 'Bot'
       && github.event.sender.type != 'Bot'
 
-    runs-on: ${{ vars.RUNNER_UBUNTU || 'ubuntu-latest' }}
+    # Keep on a GitHub-hosted runner: this workflow can receive release or AI keys.
+    # Do not move it to Luxor, Blacksmith, or another third-party runner.
+    # RUNNER_PROTECTED_UBUNTU must only ever name a GitHub-hosted runner.
+    runs-on: ${{ vars.RUNNER_PROTECTED_UBUNTU || 'ubuntu-latest' }}
     permissions:
       contents: read
       pull-requests: read
