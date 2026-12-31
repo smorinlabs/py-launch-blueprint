@@ -974,14 +974,19 @@ check-template-receipt:
     fi
     echo "PASS: template receipt guard satisfied"
 
-# Verify press identity cleanliness via hermetic self-press.
+# Verify press identity cleanliness via hermetic self-press (pass `skip` to tolerate platforms without a press binary)
 [group('dev'), group('pre-commit')]
-press-verify:
+press-verify unsupported='fail':
     #!/usr/bin/env bash
     set -euo pipefail
-    case "$(uname -m)" in
+    # Ask Python, as the dependency marker does; an emulated shell's uname differs.
+    case "$(uv run --locked python -c 'import platform; print(platform.machine())')" in
         aarch64|ARM64)
             if ! command -v press >/dev/null 2>&1; then
+                if [ "{{unsupported}}" = skip ]; then
+                    echo "SKIP: press verify — template-press has no prebuilt binary for ARM64 Linux or Windows; CI runs this check" >&2
+                    exit 0
+                fi
                 echo "FAIL: template-press has no prebuilt binary for ARM64 Linux or Windows — use macOS or an x86_64 machine, or rely on the press-verify CI check" >&2
                 exit 1
             fi ;;
@@ -1068,7 +1073,7 @@ ci-local *args:
     # PR-gating guards (R4)
     run_step "check-large-files" just check-large-files
     run_step "check-template-receipt" just check-template-receipt
-    run_step "press-verify" just press-verify
+    run_step "press-verify" just press-verify skip
     run_step "check-gitleaks" just check-gitleaks range
 
     if [ "$dry_run" -eq 1 ]; then

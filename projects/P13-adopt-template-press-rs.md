@@ -6,9 +6,10 @@ Run every press command here with the Rust release of `template-press`
 **References**
 
 - **Trunk:** [PROJECTS.md](../PROJECTS.md)
+- **Discussion:** [PR #647](https://github.com/smorinlabs/py-launch-blueprint/pull/647)
 - **Prior art:** [template-press-rs](https://github.com/smorinlabs/template-press-rs)
 
-**Status:** `[~]` in progress; waiting for the pull request to merge.
+**Status:** `[~]` in progress; [PR #647](https://github.com/smorinlabs/py-launch-blueprint/pull/647) is open.
 
 ### Scope
 
@@ -32,7 +33,7 @@ Run every press command here with the Rust release of `template-press`
 ### Tests & Tasks
 
 - [x] [P13-TS01] The bootstrap skill and its README name the version pinned in `pyproject.toml`.
-- [x] [P13-TS02] `uv.lock` omits `template-press` only on `aarch64` and `ARM64`; there the pre-push hook skips with a notice and `just press-verify` fails with one. Other platforms always run `press`.
+- [x] [P13-TS02] `uv.lock` omits `template-press` only on `aarch64` and `ARM64`; there the pre-push hook and `just ci-local` skip with a notice and `just press-verify` fails with one. Other platforms always run `press`.
 - [x] [P13-T01] Compare 5.0.0 with 6.0.2 on commit `303ea87`.
 - [x] [P13-T02] Change the pin, add the platform marker, and run `uv lock`.
 - [x] [P13-T03] Update the skill, `README.md`, `AGENTS.md` and the docs.
@@ -59,8 +60,10 @@ Run every press command here with the Rust release of `template-press`
 
 **Local `press verify` time:** 8.33s with 5.0.0 and 1.39s with
 6.0.2 (median of 3 warm runs each). The idea stub recorded 6.15s and 1.54s from
-the upstream README. The CI baseline for the `press-verify` job was 36s.
+the upstream README. The CI baseline for the `press-verify` job was 36s on `main`;
+the first run of PR #647 took 26s, with its `press verify` step down from 17s to 6s.
 
-**ARM64:** no registry or GitHub release has a prebuilt ARM64 Linux or ARM64
+**ARM64:** a source build (`cargo install --locked template-press-cli --version
+6.0.2`) is the only route there, and is untested. No registry or GitHub release has a prebuilt ARM64 Linux or ARM64
 Windows binary for 6.0.2. Resolution for those platforms was checked with
 `uv sync --python-platform`, not on ARM64 Linux hardware.

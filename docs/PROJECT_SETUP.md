@@ -366,7 +366,8 @@ uv build
 ```
 
 `press` has no prebuilt binary for ARM64 Linux (including containers on Apple
-Silicon) or ARM64 Windows. Setup leaves it out there and everything else works.
+Silicon) or ARM64 Windows. Setup leaves it out there. The pre-push hook and
+`just ci-local` skip this check with a notice, and `just press-verify` fails.
 Run `press verify` on macOS or an x86_64 machine, or rely on the `press-verify`
 CI check.
 

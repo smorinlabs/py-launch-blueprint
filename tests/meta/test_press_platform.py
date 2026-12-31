@@ -35,8 +35,14 @@ def _run(tmp_path: Path, machine: str, *command: str, press: bool = False):
         pytest.skip(f"{command[0]} is not installed")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
-    _shim(bin_dir, "uname", f'[ "$1" = -m ] && echo {machine} || echo Linux')
-    _shim(bin_dir, "uv", 'echo "uv $*"')
+    # Emulated shells report another machine than Python, whose value the
+    # dependency marker uses; `uname` must not decide.
+    _shim(bin_dir, "uname", '[ "$1" = -m ] && echo x86_64 || echo Linux')
+    _shim(
+        bin_dir,
+        "uv",
+        f'case "$*" in *platform.machine*) echo {machine};; *) echo "uv $*";; esac',
+    )
     if press:
         _shim(bin_dir, "press", "exit 0")
     # Exclude the dev environment: it holds a real `press` on supported hosts.
@@ -88,6 +94,15 @@ def test_recipe_fails_clearly_without_a_wheel(tmp_path, machine) -> None:
     result = _run(tmp_path, machine, "just", "press-verify")
     assert result.returncode != 0
     assert "FAIL" in result.stderr and "ARM64" in result.stderr
+    assert "uv run" not in result.stdout
+
+
+def test_local_ci_continues_past_press_without_a_wheel(tmp_path) -> None:
+    justfile = (ROOT / "Justfile").read_text(encoding="utf-8")
+    assert 'run_step "press-verify" just press-verify skip\n' in justfile
+    result = _run(tmp_path, "aarch64", "just", "press-verify", "skip")
+    assert result.returncode == 0, result.stderr
+    assert "SKIP" in result.stderr
     assert "uv run" not in result.stdout
 
 

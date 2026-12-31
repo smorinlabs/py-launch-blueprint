@@ -62,8 +62,12 @@ Run the bootstrap on macOS, Linux x86_64 or Windows x64. The rebrand engine,
 [`template-press`](https://github.com/smorinlabs/template-press-rs), is a
 compiled binary with no prebuilt ARM64 Linux or ARM64 Windows version. That
 includes Linux containers and virtual machines on Apple Silicon: run the
-bootstrap on the Mac itself. If `uname -m` prints `aarch64` or `ARM64`, stop
-before creating the repository.
+bootstrap on the Mac itself. Check the machine type that `uv` will see, and
+stop before creating the repository if this prints `aarch64` or `ARM64`:
+
+```bash
+uv run --no-project python -c 'import platform; print(platform.machine())'
+```
 
 Resolve missing tools or interactive authentication before resource creation.
 The complete bootstrap also runs the target's `make bootstrap` when needed

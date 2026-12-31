@@ -201,10 +201,12 @@ pre-push:
             run: uv run --no-sync pytest tests/web/test_openapi_snapshot.py -q
           # Press drift guard (P06) — hermetic self-press identity scan.
           # template-press ships no ARM64 Linux/Windows binary, so skip with a
-          # notice there; the press-verify CI check still gates the PR.
+          # notice there; the press-verify CI check still gates the PR. Ask
+          # Python, as the marker does: an emulated shell's uname differs.
           - name: press-verify
             run: |
-              case "$(uname -m)" in
+              machine="$(uv run --no-sync python -c 'import platform; print(platform.machine())')"
+              case "$machine" in
                 aarch64|ARM64)
                   if ! command -v press >/dev/null 2>&1; then
                     echo "SKIP: press verify — template-press has no prebuilt" \
