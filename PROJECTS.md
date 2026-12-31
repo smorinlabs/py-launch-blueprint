@@ -63,3 +63,4 @@ Planning system: **Superpowers** — specs/plans live under
 - [x] **P11** — [Parallel `just check` gate](projects/P11-parallel-check-gate.md) — run the gate's recipes in parallel and split the bun release tests; spec Phase A (R1–R3)
 - [~] **P12** — [Slim PR CI job count](projects/P12-slim-pr-ci-jobs.md) — fewer billed jobs per PR: release-please fast path, path-gated `release-generation`, merged static jobs, PR-only concurrency; required checks unchanged
 - [?] **P09** — [Enroll in Anthropic OSS Scanner](projects/P09-enroll-anthropic-oss-scanner-.md) — Add SECURITY.md, scanner Dockerfile, and threat model; open the enrollment PR
+- [?] **P13** — [Adopt template-press-rs](projects/P13-adopt-template-press-rs-.md) — Switch press verify to the faster Rust template-press v6 once it is released
