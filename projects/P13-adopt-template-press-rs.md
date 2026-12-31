@@ -57,7 +57,9 @@ Run every press command here with the Rust release of `template-press`
 - Difference 2: 6.0.2 no longer prints the advisory that all files under
   `examples/` will be rewritten. The rewrite itself is the same.
 
-**Local `press verify` time:** TIMING
+**Local `press verify` time:** 8.33s with 5.0.0 and 1.39s with
+6.0.2 (median of 3 warm runs each). The idea stub recorded 6.15s and 1.54s from
+the upstream README. The CI baseline for the `press-verify` job was 36s.
 
 **ARM64:** no registry or GitHub release has a prebuilt ARM64 Linux or ARM64
 Windows binary for 6.0.2. Resolution for those platforms was checked with
