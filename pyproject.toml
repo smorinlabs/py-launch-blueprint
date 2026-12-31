@@ -130,7 +130,9 @@ dev = [
   "responses>=0.25",            # HEX-40 — HTTP mock for the port-contract suite
   "pytest-impacted>=0.47.3",    # TIA — stateless AST import-graph selective test runner
   "pytest-impacted-rs>=0.47.3", # Rust parser accelerator for pytest-impacted
-  "template-press==5.0.0",
+  # Compiled wheels only, none for ARM64 Linux or Windows; skip it there so
+  # `uv sync` still works (tests/meta/test_press_platform.py).
+  "template-press==6.0.2; platform_machine != 'aarch64' and platform_machine != 'ARM64'",
 ]
 
 docs = [

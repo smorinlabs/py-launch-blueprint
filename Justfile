@@ -977,6 +977,15 @@ check-template-receipt:
 # Verify press identity cleanliness via hermetic self-press.
 [group('dev'), group('pre-commit')]
 press-verify:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    case "$(uname -m)" in
+        aarch64|ARM64)
+            if ! command -v press >/dev/null 2>&1; then
+                echo "FAIL: template-press has no prebuilt binary for ARM64 Linux or Windows — use macOS or an x86_64 machine, or rely on the press-verify CI check" >&2
+                exit 1
+            fi ;;
+    esac
     uv run --locked press verify
 
 # Run local CI parity checks for the current OS (override via LOCAL_CI_OS_OVERRIDE=Linux|Darwin; pass --dry-run to preview)
