@@ -200,8 +200,21 @@ pre-push:
             glob: "src/py_launch_blueprint/web/**/*"
             run: uv run --no-sync pytest tests/web/test_openapi_snapshot.py -q
           # Press drift guard (P06) — hermetic self-press identity scan.
+          # template-press ships no ARM64 Linux/Windows binary, so skip with a
+          # notice there; the press-verify CI check still gates the PR. Ask
+          # Python, as the marker does: an emulated shell's uname differs.
           - name: press-verify
-            run: uv run --no-sync press verify
+            run: |
+              machine="$(uv run --no-sync python -c 'import platform; print(platform.machine())')"
+              case "$machine" in
+                aarch64|ARM64)
+                  if ! command -v press >/dev/null 2>&1; then
+                    echo "SKIP: press verify — template-press has no prebuilt" \
+                      "binary for ARM64 Linux or Windows; CI runs this check" >&2
+                    exit 0
+                  fi ;;
+              esac
+              uv run --no-sync press verify
           # Outer-loop full non-live regression suite (`-m "not live" -n auto`).
           # Docs-only diffs fast-skip; escape hatches: `PLBP_PREPUSH_TESTS=0` or
           # `LEFTHOOK_EXCLUDE=test` (both keep `gitleaks-range` active).

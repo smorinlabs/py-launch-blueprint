@@ -365,6 +365,12 @@ uv run --locked press verify --target .
 uv build
 ```
 
+`press` has no prebuilt binary for ARM64 Linux (including containers on Apple
+Silicon) or ARM64 Windows. Setup leaves it out there. The pre-push hook and
+`just ci-local` skip this check with a notice, and `just press-verify` fails.
+Run `press verify` on macOS or an x86_64 machine, or rely on the `press-verify`
+CI check.
+
 Use `bun install --frozen-lockfile` inside each additional Git worktree.
 Do not share `node_modules` through a symlink. `.bun-version` selects the
 lockfile writer used by setup and press regeneration.
