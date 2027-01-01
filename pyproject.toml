@@ -132,7 +132,7 @@ dev = [
   "pytest-impacted-rs>=0.47.3", # Rust parser accelerator for pytest-impacted
   # Compiled wheels only, none for Windows ARM64 (`ARM64`); skip it there so
   # `uv sync` still works (tests/meta/test_press_platform.py).
-  "template-press==6.1.0; platform_machine != 'ARM64'",
+  "template-press==7.0.0; platform_machine != 'ARM64'",
 ]
 
 docs = [
