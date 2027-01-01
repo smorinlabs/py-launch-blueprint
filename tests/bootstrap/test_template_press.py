@@ -221,6 +221,7 @@ def test_committed_blueprint_generates_a_usable_project(tmp_path, name_set):
         ".contributors.yml",
         ".contributors.jsonl",
         "tests/meta/test_bootstrap_skill.py",
+        "tests/meta/test_bootstrap_acceptance.py",
     ):
         assert not (target / removed).exists(), removed
     difftree_workflow = target / ".github/workflows/difftree-pr-comment.yml"

@@ -176,6 +176,10 @@ file = ".github/workflows/bootstrap-acceptance.yml"
 reason = "blueprint acceptance workflow; its tests are removed from applications"
 
 [[remove]]
+file = "tests/meta/test_bootstrap_acceptance.py"
+reason = "pins the removed bootstrap-acceptance workflow"
+
+[[remove]]
 dir = "tests/bootstrap"
 reason = "template acceptance tests generate a new project and must not recurse"
 

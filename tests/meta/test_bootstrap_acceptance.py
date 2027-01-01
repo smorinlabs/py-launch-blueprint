@@ -11,7 +11,7 @@ import tomllib
 import pytest
 import yaml
 
-from .test_template_press import NAME_SETS, ROOT
+from tests.bootstrap.test_template_press import NAME_SETS, ROOT
 
 WORKFLOW = yaml.safe_load(
     (ROOT / ".github/workflows/bootstrap-acceptance.yml").read_text(encoding="utf-8")
