@@ -9,8 +9,8 @@ instead of the Python 5.0.0. PR #647 adopted 6.0.2; 6.1.0 adds Linux ARM64.
 - **Discussion:** [PR #647](https://github.com/smorinlabs/py-launch-blueprint/pull/647)
 - **Prior art:** [template-press-rs](https://github.com/smorinlabs/template-press-rs)
 
-**Status:** `[~]` in progress; [PR #647](https://github.com/smorinlabs/py-launch-blueprint/pull/647)
-(6.0.2) is merged and the 6.1.0 upgrade is in review.
+**Status:** `[x]` complete; merged in [PR #647](https://github.com/smorinlabs/py-launch-blueprint/pull/647)
+(6.0.2) and [PR #648](https://github.com/smorinlabs/py-launch-blueprint/pull/648) (6.1.0).
 
 ### Scope
 
@@ -44,7 +44,7 @@ instead of the Python 5.0.0. PR #647 adopted 6.0.2; 6.1.0 adds Linux ARM64.
 - [x] [P13-TS03] `uv.lock` has both Linux ARM64 wheels and omits `template-press` only on Windows ARM64 (replaces the `aarch64` half of TS02); Linux ARM64 always runs `press`.
 - [x] [P13-T06] Move the pin, `uv.lock`, guards and instructions to 6.1.0.
 - [x] [P13-T07] Compare 6.0.2 with 6.1.0, and test 6.1.0 on native Linux ARM64.
-- [ ] [P13-T08] Open the 6.1.0 PR, pass CI, resolve review threads, and merge.
+- [x] [P13-T08] Open the 6.1.0 PR, pass CI, resolve review threads, and merge.
 
 ### Automated Verification
 
