@@ -880,8 +880,8 @@ a dry-run preview and a verified receipt.
 template-press (issue #423) so one engine serves every template and the
 blueprint stops maintaining rebrand machinery in-tree.
 Version 6 is a compiled Rust binary, installed from PyPI like the Python
-versions before it. It has no prebuilt binary for ARM64 Linux or ARM64 Windows,
-so the dev group leaves it out there.
+versions before it. It has no prebuilt binary for Windows ARM64, so the dev
+group leaves it out there.
 **Value** — `gh repo create --template` → press → working, rebranded,
 receipt-carrying project.
 **Refs** — `press/press-rules.toml`, `docs/POST_INIT.md`, the

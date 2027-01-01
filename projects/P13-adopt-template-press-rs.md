@@ -1,7 +1,7 @@
 # P13 — Adopt template-press-rs
 
 Run every press command here with the Rust release of `template-press`
-(6.0.2) instead of the Python 5.0.0.
+instead of the Python 5.0.0. PR #647 adopted 6.0.2; 6.1.0 adds Linux ARM64.
 
 **References**
 
@@ -9,14 +9,16 @@ Run every press command here with the Rust release of `template-press`
 - **Discussion:** [PR #647](https://github.com/smorinlabs/py-launch-blueprint/pull/647)
 - **Prior art:** [template-press-rs](https://github.com/smorinlabs/template-press-rs)
 
-**Status:** `[~]` in progress; [PR #647](https://github.com/smorinlabs/py-launch-blueprint/pull/647) is open.
+**Status:** `[~]` in progress; [PR #647](https://github.com/smorinlabs/py-launch-blueprint/pull/647)
+(6.0.2) is merged and the 6.1.0 upgrade is in review.
 
 ### Scope
 
-- Pin `template-press==6.0.2` in the dev group and update every instruction
+- Pin `template-press==6.1.0` in the dev group and update every instruction
   that names the version or tells someone how to run `press`.
-- Keep `uv sync` working on ARM64 Linux and ARM64 Windows, which have no 6.0.2
-  wheel. 5.0.0 was pure Python and ran there.
+- Install and run `press` on Linux ARM64, which has wheels from 6.1.0.
+- Keep `uv sync` working on Windows ARM64, which has no wheel. 5.0.0 was pure
+  Python and ran there.
 
 ### Out of scope
 
@@ -38,7 +40,11 @@ Run every press command here with the Rust release of `template-press`
 - [x] [P13-T02] Change the pin, add the platform marker, and run `uv lock`.
 - [x] [P13-T03] Update the skill, `README.md`, `AGENTS.md` and the docs.
 - [x] [P13-T04] Pass `just check`, `press verify`, `tests/bootstrap`, and the skill's documented commands on a throwaway clone.
-- [ ] [P13-T05] Open the PR, pass CI, resolve review threads, and merge.
+- [x] [P13-T05] Open the PR, pass CI, resolve review threads, and merge.
+- [x] [P13-TS03] `uv.lock` has both Linux ARM64 wheels and omits `template-press` only on Windows ARM64 (replaces the `aarch64` half of TS02); Linux ARM64 always runs `press`.
+- [x] [P13-T06] Move the pin, `uv.lock`, guards and instructions to 6.1.0.
+- [x] [P13-T07] Compare 6.0.2 with 6.1.0, and test 6.1.0 on native Linux ARM64.
+- [ ] [P13-T08] Open the 6.1.0 PR, pass CI, resolve review threads, and merge.
 
 ### Automated Verification
 
@@ -63,7 +69,20 @@ Run every press command here with the Rust release of `template-press`
 the upstream README. The CI baseline for the `press-verify` job was 36s on `main`;
 the first run of PR #647 took 26s, with its `press verify` step down from 17s to 6s.
 
-**ARM64:** a source build (`cargo install --locked template-press-cli --version
+**ARM64 with 6.0.2:** a source build (`cargo install --locked template-press-cli --version
 6.0.2`) is the only route there, and is untested. No registry or GitHub release has a prebuilt ARM64 Linux or ARM64
 Windows binary for 6.0.2. Resolution for those platforms was checked with
 `uv sync --python-platform`, not on ARM64 Linux hardware.
+
+**6.0.2 against 6.1.0 on commit `db2838f`, macOS arm64:** `press verify` gave
+identical output and exit codes on a clean tree, with an invalid rules file
+(exit 2), and with `substring_rewrite_fields` emptied (exit 1). `press rebrand`
+gave identical trees (315 files: content and modes), apart from the receipt.
+
+**Linux ARM64 with 6.1.0:** tested in an Ubuntu 24.04 virtual machine on
+Apple Silicon (native `aarch64`, not emulated). `just setup`, `just check`,
+`press verify`, the pre-push `press-verify` job, `tests/bootstrap`, and the
+skill's step 4-6 commands on a throwaway project all pass. The musl wheel passes
+`press verify` in an Alpine 3.25 chroot. On bare Ubuntu, `just setup` first
+stopped because lefthook's launcher needs `node`; installing Node.js fixed it.
+That gap is separate from `template-press`. CI has no ARM64 Linux job.
