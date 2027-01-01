@@ -37,10 +37,9 @@ just check
 uv run --locked press verify
 ```
 
-`press` is not installed on ARM64 Linux (including containers on Apple Silicon)
-or ARM64 Windows, because
+`press` is not installed on Windows ARM64, because
 [template-press](https://pypi.org/project/template-press/) has no prebuilt
-binary for them. Skip that command there; the `press-verify` workflow runs it.
+binary for it. Skip that command there; the `press-verify` workflow runs it.
 
 `just setup` installs the native tools, locked development/web dependencies and
 Lefthook hooks. See [Setting Up Development](setting_up_development.md) for

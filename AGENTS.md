@@ -77,10 +77,9 @@ workflow enforce it).
    - `uv run --locked press verify`
 
    `press` comes from the locked `template-press` package, a compiled binary
-   with wheels for macOS, Linux x86_64 and Windows x64. On ARM64 Linux
-   (including containers on Apple Silicon) and ARM64 Windows, `uv sync` leaves
-   it out: `just press-verify` fails with a message, the pre-push hook and
-   `just ci-local` skip it, and CI still runs the check.
+   with wheels for macOS, Linux (x86_64 and ARM64) and Windows x64. On Windows
+   ARM64, `uv sync` leaves it out: `just press-verify` fails with a message, the
+   pre-push hook and `just ci-local` skip it, and CI still runs the check.
 4. Stage + commit. Lefthook fires automatically:
    - **commit-msg** → commitlint (Conventional Commits, lowercase subject).
    - **pre-commit** (fast, staged-scoped) → gitleaks + editorconfig-checker

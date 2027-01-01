@@ -981,13 +981,13 @@ press-verify unsupported='fail':
     set -euo pipefail
     # Ask Python, as the dependency marker does; an emulated shell's uname differs.
     case "$(uv run --locked python -c 'import platform; print(platform.machine())')" in
-        aarch64|ARM64)
+        ARM64)
             if ! command -v press >/dev/null 2>&1; then
                 if [ "{{unsupported}}" = skip ]; then
-                    echo "SKIP: press verify — template-press has no prebuilt binary for ARM64 Linux or Windows; CI runs this check" >&2
+                    echo "SKIP: press verify — template-press has no prebuilt binary for Windows ARM64; CI runs this check" >&2
                     exit 0
                 fi
-                echo "FAIL: template-press has no prebuilt binary for ARM64 Linux or Windows — use macOS or an x86_64 machine, or rely on the press-verify CI check" >&2
+                echo "FAIL: template-press has no prebuilt binary for Windows ARM64 — use macOS, Linux or Windows x64, or rely on the press-verify CI check" >&2
                 exit 1
             fi ;;
     esac

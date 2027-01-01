@@ -58,12 +58,11 @@ command -v make
 gh auth status
 ```
 
-Run the bootstrap on macOS, Linux x86_64 or Windows x64. The rebrand engine,
-[`template-press`](https://github.com/smorinlabs/template-press-rs), is a
-compiled binary with no prebuilt ARM64 Linux or ARM64 Windows version. That
-includes Linux containers and virtual machines on Apple Silicon: run the
-bootstrap on the Mac itself. Check the machine type that `uv` will see, and
-stop before creating the repository if this prints `aarch64` or `ARM64`:
+Run the bootstrap on macOS, Linux (x86_64 or ARM64) or Windows x64. The rebrand
+engine, [`template-press`](https://github.com/smorinlabs/template-press-rs), is
+a compiled binary with no prebuilt Windows ARM64 version. Check the machine type
+that `uv` will see, and stop before creating the repository if this prints
+`ARM64` (Linux ARM64 prints `aarch64` and macOS `arm64`; both are supported):
 
 ```bash
 uv run --no-project python -c 'import platform; print(platform.machine())'
@@ -150,12 +149,12 @@ receipt check in step 6. It is operator input, not a project artifact.
 ### 4. Install and check the locked press engine and Bun
 
 All remaining commands run from `<target-dir>`. Sync the committed lockfile
-and use its released `template-press==6.0.2` throughout this runbook:
+and use its released `template-press==6.1.0` throughout this runbook:
 
 ```bash
 uv sync --locked --group dev --extra cli --extra web
 uv run --locked python --version
-test "$(uv run --locked python -c 'from importlib.metadata import version; print(version("template-press"))')" = "6.0.2"
+test "$(uv run --locked python -c 'from importlib.metadata import version; print(version("template-press"))')" = "6.1.0"
 ```
 
 Require Python 3.13 or newer. If the lockfile is stale or the expected engine
