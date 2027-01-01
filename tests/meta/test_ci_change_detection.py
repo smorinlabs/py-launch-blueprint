@@ -471,11 +471,6 @@ def test_static_job_reports_every_tool_without_short_circuit():
         assert not by_id[sid].get("continue-on-error", False), sid
 
 
-def test_bootstrap_acceptance_skips_release_please_pull_requests():
-    job = _workflow("bootstrap-acceptance.yml")["jobs"]["bootstrap-acceptance"]
-    assert "startsWith(github.head_ref, 'release-please--')" in job["if"]
-
-
 @pytest.mark.parametrize(
     ("workflow", "job"),
     [

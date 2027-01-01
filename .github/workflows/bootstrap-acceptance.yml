@@ -1,32 +1,18 @@
 # Blueprint-only acceptance; generation removes this workflow and its tests.
+#
+# `press verify` can pass on a template that `press rebrand` cannot press, so
+# this workflow presses real copies, then builds and tests each new project.
+# `bootstrap-acceptance` is the one job to require: it always reports. There is
+# no `paths:` filter, because a workflow that never starts leaves a required
+# check pending forever; `plan` decides whether the heavy jobs are needed.
 name: bootstrap-acceptance
 
 on:
   schedule:
     - cron: '37 6 * * 3'
   workflow_dispatch:
+  merge_group:
   pull_request:
-    paths:
-      - '.github/workflows/bootstrap-acceptance.yml'
-      - 'tests/bootstrap/**'
-      - 'tests/meta/**'
-      - 'tests/cli/**'
-      - 'src/**'
-      - 'press/**'
-      - 'scripts/**'
-      - 'docs/source/**'
-      - 'docs/PROJECT_SETUP.md'
-      - '.python-version'
-      - '.bun-version'
-      - 'pyproject.toml'
-      - 'uv.lock'
-      - 'package.json'
-      - 'bun.lock'
-      - 'Makefile'
-      - 'Justfile'
-      - 'lefthook.yml'
-      - 'release-please-config.json'
-      - '.release-please-manifest.json'
 
 permissions:
   contents: read
@@ -36,15 +22,49 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  bootstrap-acceptance:
-    # P12: a same-repo release-please PR only bumps the version and
-    # changelog of commits that already passed acceptance on their own PRs,
-    # so skip it there (not a required check). The weekly schedule and
-    # manual dispatch still run it.
-    if: >-
-      github.event_name != 'pull_request' ||
-      !startsWith(github.head_ref, 'release-please--') ||
-      github.event.pull_request.head.repo.full_name != github.repository
+  plan:
+    runs-on: ${{ vars.RUNNER_SLIM || 'ubuntu-slim' }}
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.decide.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Decide whether the change can affect a press
+        id: decide
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        # Skip only when every change adds or edits a regular file in a folder
+        # the press removes. Deletions and symlinks there do break a press.
+        run: |
+          set -euo pipefail
+          removed='projects|research|docs/research|docs/superpowers'
+          run=true
+          if [ "$EVENT_NAME" = "pull_request" ] \
+              && git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null; then
+            changes="$(git diff --raw --no-renames --no-abbrev "${BASE_SHA}...HEAD")"
+            safe="^:(000000|100644) 100644 [0-9a-f]+ [0-9a-f]+ [AM]"$'\t'"(${removed})/"
+            # grep exits 1 only when it ran and found no unsafe change.
+            unsafe=0
+            grep -vE "$safe" <<< "$changes" || unsafe=$?
+            if [ "$unsafe" -eq 1 ]; then
+              run=false
+            fi
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
+  press:
+    name: press (${{ matrix.name-set }})
+    needs: plan
+    if: needs.plan.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        # Must match NAME_SETS in tests/bootstrap/test_template_press.py.
+        name-set: [same-shape, unrelated, one-word]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -64,4 +84,35 @@ jobs:
             echo "$HOME/.cargo/bin"
           } >> "$GITHUB_PATH"
       - name: Generate and exercise a fresh application
-        run: uv run --locked --extra cli --extra web pytest tests/bootstrap -m live -s
+        env:
+          NAME_SET: ${{ matrix.name-set }}
+        run: >-
+          uv run --locked --extra cli --extra web pytest
+          "tests/bootstrap/test_template_press.py::test_committed_blueprint_generates_a_usable_project[${NAME_SET}]"
+          -m live -s
+
+  bootstrap-acceptance:
+    name: bootstrap-acceptance
+    needs: [plan, press]
+    # Without always(), a failed need would skip this job, and GitHub counts a
+    # skipped required check as passed.
+    if: always()
+    runs-on: ${{ vars.RUNNER_SLIM || 'ubuntu-slim' }}
+    permissions: {}
+    timeout-minutes: 5
+    steps:
+      - name: Report the result
+        id: gate
+        env:
+          PLAN_RESULT: ${{ needs.plan.result }}
+          RUN: ${{ needs.plan.outputs.run }}
+          PRESS_RESULT: ${{ needs.press.result }}
+        run: |
+          set -euo pipefail
+          echo "plan: $PLAN_RESULT, press needed: $RUN, press: $PRESS_RESULT" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          case "$PLAN_RESULT/$RUN/$PRESS_RESULT" in
+            success/true/success) echo "PASS: every name set was pressed, built and tested" ;;
+            success/false/skipped) echo "PASS: no change can affect a press" ;;
+            *) echo "FAIL: a real press failed or did not run" >&2; exit 1 ;;
+          esac

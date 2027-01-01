@@ -69,8 +69,9 @@ required PR check and does not commit its temporary lock changes.
 
 Before rebranding, `.github/workflows/bootstrap-acceptance.yml` provisions the
 native toolchain and runs `tests/bootstrap` weekly, on manual dispatch, and
-for pull requests changing bootstrap-related files. It generates a fresh
-application, runs its setup and checks, builds documentation and distributions,
+for every pull request that can affect a generated project. For each of several
+shapes of project names, it generates a fresh application, runs its setup and
+checks, builds documentation and distributions,
 and exercises its CLI and web health endpoint. It creates no GitHub repository
 and publishes nothing. Generic CI continues to exclude these live tests.
 
