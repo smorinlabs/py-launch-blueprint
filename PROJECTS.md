@@ -62,6 +62,6 @@ Planning system: **Superpowers** — specs/plans live under
 - [x] **P10** — [OTel extra CI coverage](projects/P10-otel-extra-ci-coverage.md) — tracing tests + a `test-otel` CI job so `opentelemetry-*` bumps are exercised at PR time (sweep ISS-001)
 - [x] **P11** — [Parallel `just check` gate](projects/P11-parallel-check-gate.md) — run the gate's recipes in parallel and split the bun release tests; spec Phase A (R1–R3)
 - [~] **P12** — [Slim PR CI job count](projects/P12-slim-pr-ci-jobs.md) — fewer billed jobs per PR: release-please fast path, path-gated `release-generation`, merged static jobs, PR-only concurrency; required checks unchanged
-- [x] **P13** — [Adopt template-press-rs](projects/P13-adopt-template-press-rs.md) — run `press` from the Rust `template-press` 7.0.0; Windows ARM64 has no wheel, so setup leaves it out there
-- [~] **P14** — [Prove real presses in CI](projects/P14-prove-real-presses-in-ci.md) — press, build and test copies with several shapes of names, as a check that is safe to require
+- [x] **P13** — [Adopt template-press-rs](projects/P13-adopt-template-press-rs.md) — run `press` from the Rust `template-press` 7.1.0; Windows ARM64 has no wheel, so setup leaves it out there
+- [x] **P14** — [Prove real presses in CI](projects/P14-prove-real-presses-in-ci.md) — press, build and test copies with several shapes of names, as a check that is safe to require
 - [?] **P09** — [Enroll in Anthropic OSS Scanner](projects/P09-enroll-anthropic-oss-scanner-.md) — Add SECURITY.md, scanner Dockerfile, and threat model; open the enrollment PR

@@ -2,7 +2,7 @@
 
 Run every press command here with the Rust release of `template-press`
 instead of the Python 5.0.0. PR #647 adopted 6.0.2; 6.1.0 adds Linux ARM64,
-and 7.0.0 is the current pin.
+and 7.1.0 is the current pin.
 
 **References**
 
@@ -15,7 +15,7 @@ and 7.0.0 is the current pin.
 
 ### Scope
 
-- Pin `template-press==7.0.0` in the dev group and update every instruction
+- Pin `template-press==7.1.0` in the dev group and update every instruction
   that names the version or tells someone how to run `press`.
 - Install and run `press` on Linux ARM64, which has wheels from 6.1.0.
 - Keep `uv sync` working on Windows ARM64, which has no wheel. 5.0.0 was pure
@@ -47,6 +47,7 @@ and 7.0.0 is the current pin.
 - [x] [P13-T07] Compare 6.0.2 with 6.1.0, and test 6.1.0 on native Linux ARM64.
 - [x] [P13-T08] Open the 6.1.0 PR, pass CI, resolve review threads, and merge.
 - [x] [P13-T09] Move the pin, `uv.lock` and instructions to 7.0.0. It removes sample commands this repository never used; `press verify --json` output is identical to 6.1.0.
+- [x] [P13-T10] Move the pin, `uv.lock` and instructions to 7.1.0. `press verify` now checks the rules and reports which shapes of names work.
 
 ### Automated Verification
 
