@@ -41,8 +41,10 @@ their own requested scope.
 
 Run commands from the stated directory and stop at a failed command. Replace
 angle-bracket placeholders with the collected values. The shell examples use
-Bash; keep the `bootstrap_*` variables available between steps. Record their
-resolved values when the execution tool starts a separate shell for each call.
+Bash. Keep the `bootstrap_*` variables and `press_spec` available between steps.
+If each call starts a separate shell, record these values when first assigned
+and restore them before later commands. Never resolve `press_spec` again between
+preview and apply. If the selected version is lost, start with a new preview.
 
 ### 1. Check prerequisites and collect missing identity
 
