@@ -65,6 +65,9 @@ class TestGuardModes:
         result = _run(repo, "block")
         assert result.returncode == 1
         assert "blocked" in result.stderr
+        assert result.stderr.count("template-press@latest") == 1
+        assert result.stderr.count('uvx --from "$press_spec" press rebrand') == 2
+        assert "--dry-run" in result.stderr
 
     def test_unknown_mode_exits_two(self, tmp_path: Path):
         repo = _repo(tmp_path)

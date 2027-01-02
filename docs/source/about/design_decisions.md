@@ -181,14 +181,15 @@ classifiers are legacy and ambiguous.
 **Value** — tooling reads the license deterministically.
 **Refs** — `pyproject.toml`; ITM-070.
 
-### Locked tool versions — never floating `uvx`
-**What** — every hook/CI tool (ruff, bandit, codespell, …) runs via `uv run`
-from the locked `dev` group, never `uvx`.
-**Why** — `uvx` fetches the latest version at runtime, so a local hook and CI
-can silently disagree. Running from `uv.lock` pins one version everywhere;
-upgrades arrive as reviewable Dependabot PRs.
-**Value** — reproducible checks: "passes locally" reliably means "passes in CI."
-**Refs** — `lefthook.yml`, workflows, `uv.lock`; WL-001.
+### Locked development tools and the Template Press exception
+
+Hooks and CI run development tools from the locked `dev` group. Updates
+arrive through reviewable Dependabot pull requests. Template CI and new
+project creation select the latest stable Template Press so changes in the
+published generator surface in the real rebrand tests. The generated project
+keeps using the version in `uv.lock` for its own checks.
+
+See WL-001 in `AGENTS.md`, `lefthook.yml` and `.github/workflows/press-verify.yml`.
 
 ### Curated runtime dependencies
 **What** — the runtime set is deliberately small: `click` (CLI), `pydantic`
@@ -873,7 +874,7 @@ maintainers can opt in with `just contributors`.
 ### An external press, not an embedded engine
 **What** — rebranding is owned by the standalone
 [`template-press`](https://pypi.org/project/template-press/) tool
-(`uv run --locked press rebrand`): the repo commits its
+via `press rebrand`. The repository commits its
 identity (`press/press-source.toml`) and its neutralization rules
 (`press/press-rules.toml` — declared regenerations, resets, and removals),
 and the press rewrites, renames, regenerates, and deletes accordingly, with
@@ -881,7 +882,7 @@ a dry-run preview and a verified receipt.
 **Why** — the original embedded `init/` engine was extracted into
 template-press (issue #423) so one engine serves every template and the
 blueprint stops maintaining rebrand machinery in-tree.
-Version 6 is a compiled Rust binary, installed from PyPI like the Python
+The engine is a compiled Rust binary, installed from PyPI like the Python
 versions before it. It has no prebuilt binary for Windows ARM64, so the dev
 group leaves it out there.
 **Value** — `gh repo create --template` → press → working, rebranded,
@@ -891,9 +892,8 @@ template-press CLI reference.
 
 ### Press-verify drift guard
 **What** — any added/renamed file containing an identity value must press
-cleanly; `press verify` (hermetic self-press + leak scan) enforces it in CI
-(`press-verify.yml`), at pre-push (lefthook), and locally
-(`uv run --locked press verify`).
+cleanly. Template CI runs `press verify` with the latest stable release.
+Local pre-push checks and generated CI use `uv run --locked press verify`.
 **Why** — if a new identity-bearing file has no rewrite coverage or
 declared neutralization, a fork would ship half-renamed; the drift check
 makes that impossible to merge.
