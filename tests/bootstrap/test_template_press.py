@@ -25,14 +25,35 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 pytestmark = pytest.mark.live
-IDENTITY = {
-    "package_name": "harbor_sample",
-    "repo_name": "harbor-sample",
-    "app_name": "harborctl",
+PERSON = {
     "owner": "example-labs",
     "author": "Example Maintainer",
-    "email": "maintainer@example.org",
-    "display_name": "Harbor Sample",
+    "email": "maintainer@example.com",
+}
+# CI runs each set as its own job: see .github/workflows/bootstrap-acceptance.yml.
+NAME_SETS = {
+    # The package name is the repository name with underscores, as in the template.
+    "same-shape": {
+        "package_name": "harbor_sample",
+        "repo_name": "harbor-sample",
+        "app_name": "harborctl",
+        "display_name": "Harbor Sample",
+    },
+    # No name can be derived from another one, and none is a dictionary word.
+    "unrelated": {
+        "package_name": "quartzly_ledger",
+        "repo_name": "beaconry-service-monorepo",
+        "app_name": "orbitctl",
+        "display_name": "Maplewick Desk",
+        "author": "Quillon Vexley",
+    },
+    # The new-python-project skill's own defaults for a one-word repository name.
+    "one-word": {
+        "package_name": "zephyr",
+        "repo_name": "zephyr",
+        "app_name": "zephyr",
+        "display_name": "Zephyr",
+    },
 }
 
 
@@ -66,7 +87,10 @@ def _snapshot(target):
 
 # A complete bootstrap includes dependency regeneration and another test suite.
 @pytest.mark.timeout(300)
-def test_committed_blueprint_generates_a_usable_project(tmp_path):
+@pytest.mark.parametrize("name_set", NAME_SETS)
+def test_committed_blueprint_generates_a_usable_project(tmp_path, name_set):
+    identity = PERSON | NAME_SETS[name_set]
+    package, app = identity["package_name"], identity["app_name"]
     executables = {name: shutil.which(name) for name in ("git", "uv", "just")}
     assert all(executables.values()), executables
     git, uv, just = (executables[name] for name in executables)
@@ -82,7 +106,7 @@ def test_committed_blueprint_generates_a_usable_project(tmp_path):
         str(ROOT),
         "press",
     )
-    target = tmp_path / IDENTITY["repo_name"]
+    target = tmp_path / identity["repo_name"]
     target.mkdir()
     source_commit = _run(ROOT, git, "rev-parse", "HEAD").strip()
     archive = subprocess.run(  # noqa: S603 — fixed Git archive invocation
@@ -107,7 +131,7 @@ def test_committed_blueprint_generates_a_usable_project(tmp_path):
         "remote",
         "add",
         "origin",
-        f"https://github.com/{IDENTITY['owner']}/{IDENTITY['repo_name']}.git",
+        f"https://github.com/{identity['owner']}/{identity['repo_name']}.git",
     )
 
     # Git cleanup must retain tracked files, even if an ignore pattern matches.
@@ -144,7 +168,7 @@ def test_committed_blueprint_generates_a_usable_project(tmp_path):
     answers = tmp_path / "answers.toml"
     answers.write_text(
         "[answers]\n"
-        + "".join(f"{key} = {json.dumps(value)}\n" for key, value in IDENTITY.items()),
+        + "".join(f"{key} = {json.dumps(value)}\n" for key, value in identity.items()),
         encoding="utf-8",
     )
     _run(
@@ -163,16 +187,16 @@ def test_committed_blueprint_generates_a_usable_project(tmp_path):
     receipt = _toml(target / "press/press-receipt.toml")["press"]
     assert receipt["verified"] is True
     assert receipt["from"] == _toml(ROOT / "press/press-source.toml")["identity"]
-    assert receipt["to"] == IDENTITY
+    assert receipt["to"] == identity
     assert set(receipt["origin_named_destination"]) == {"owner", "repo_name"}
-    assert _toml(target / "press/press-source.toml")["identity"] == IDENTITY
+    assert _toml(target / "press/press-source.toml")["identity"] == identity
     assert _toml(target / "pyproject.toml")["project"]["version"] == "0.1.0"
     assert json.loads((target / ".release-please-manifest.json").read_text()) == {
         ".": "0.1.0"
     }
     expected_release = json.loads((ROOT / "release-please-config.json").read_text())
     expected_release.pop("bootstrap-sha", None)
-    expected_release["packages"]["."]["package-name"] = IDENTITY["package_name"]
+    expected_release["packages"]["."]["package-name"] = identity["package_name"]
     assert json.loads((target / "release-please-config.json").read_text()) == (
         expected_release
     )
@@ -183,7 +207,7 @@ def test_committed_blueprint_generates_a_usable_project(tmp_path):
     ]
     assert len(editable) == 1 and editable[0]["version"] == "0.1.0"
     assert not (target / "src/py_launch_blueprint").exists()
-    assert (target / "src/harbor_sample").is_dir()
+    assert (target / "src" / package).is_dir()
     for removed in (
         "research",
         "docs/research",
@@ -197,6 +221,7 @@ def test_committed_blueprint_generates_a_usable_project(tmp_path):
         ".contributors.yml",
         ".contributors.jsonl",
         "tests/meta/test_bootstrap_skill.py",
+        "tests/meta/test_bootstrap_acceptance.py",
     ):
         assert not (target / removed).exists(), removed
     difftree_workflow = target / ".github/workflows/difftree-pr-comment.yml"
@@ -235,7 +260,7 @@ def test_committed_blueprint_generates_a_usable_project(tmp_path):
     assert "does not install a workflow" in contributor_guide
     llms = (target / "llms.txt").read_text()
     contributor_url = (
-        f"https://github.com/{IDENTITY['owner']}/{IDENTITY['repo_name']}"
+        f"https://github.com/{identity['owner']}/{identity['repo_name']}"
         "/blob/main/docs/source/contributing/index.md"
     )
     assert f"]({contributor_url})" in llms
@@ -280,19 +305,19 @@ def test_committed_blueprint_generates_a_usable_project(tmp_path):
 const {runRelease} = require('./scripts/release_please.cjs');
 const {quiet} = require('./tests/release/helpers.cjs');
 const github = {
-    repository: {owner: 'example-labs', repo: 'harbor-sample', defaultBranch: 'main'},
+    repository: {owner: 'OWNER', repo: 'REPO', defaultBranch: 'main'},
     async *releaseIterator() {},
     async *tagIterator() {},
     async *pullRequestIterator() {},
 };
 runRelease({github, logger: quiet}).then(result => console.log(JSON.stringify(result)));
-"""
+""".replace("OWNER", identity["owner"]).replace("REPO", identity["repo_name"])
     preview = json.loads(_run(target, bun, "-e", preview_script))
     assert preview["mode"] == "preview"
     assert preview["cutoff"] is None
     assert preview["source"] == _run(target, git, "rev-parse", "HEAD").strip()
     assert preview["pullRequests"][0]["version"] == "0.2.0"
-    assert "harbor_sample" in preview["pullRequests"][0]["branch"]
+    assert package in preview["pullRequests"][0]["branch"]
     assert "initialize application" in preview["pullRequests"][0]["body"]
     docs_output = tmp_path / "generated-docs"
     _run(
@@ -325,14 +350,12 @@ runRelease({github, logger: quiet}).then(result => console.log(JSON.stringify(re
     _run(target, just, "pack-check")
     _run(target, just, "api-check")
     _run(target, uv, "build")
-    assert list((target / "dist").glob("harbor_sample-0.1.0-*.whl"))
-    assert list((target / "dist").glob("harbor_sample-0.1.0.tar.gz"))
-    help_output = _run(
-        target, uv, "run", "--locked", "--extra", "cli", "harborctl", "--help"
-    )
-    assert "harborctl" in help_output
+    assert list((target / "dist").glob(f"{package}-0.1.0-*.whl"))
+    assert list((target / "dist").glob(f"{package}-0.1.0.tar.gz"))
+    help_output = _run(target, uv, "run", "--locked", "--extra", "cli", app, "--help")
+    assert app in help_output
     assert "0.1.0" in _run(
-        target, uv, "run", "--locked", "--extra", "cli", "harborctl", "--version"
+        target, uv, "run", "--locked", "--extra", "cli", app, "--version"
     )
 
     # Exercise the installed web entry point over a real loopback HTTP socket.
@@ -348,7 +371,7 @@ runRelease({github, logger: quiet}).then(result => console.log(JSON.stringify(re
                 str(python),
                 "-m",
                 "uvicorn",
-                "harbor_sample.web.app:create_app",
+                f"{package}.web.app:create_app",
                 "--factory",
                 "--host",
                 "127.0.0.1",
