@@ -539,11 +539,13 @@ changelogs automatically; the convention is checked so it can be relied upon.
 ### Separate commitlint configs for humans and Dependabot
 **What** — `commitlint.config.mjs` caps body/footer lines at 200 chars for
 humans; `commitlint.dependabot.config.mjs` lifts the cap for Dependabot's
-long URLs.
+long URLs. CI picks one by the pull request's author, and on `main` by each
+commit's author.
 **Why** — human messages benefit from wrap discipline, but bot messages contain
 unbreakable links that would otherwise fail the lint.
 **Value** — strict standards for people, no false failures for bots.
-**Refs** — `commitlint*.mjs`, `.github/workflows/commitlint.yml`.
+**Refs** — `commitlint*.mjs`, `.github/workflows/ci.yml`,
+`scripts/lint-pushed-commits.sh`.
 
 ### Grouped, scoped Dependabot updates
 **What** — Dependabot updates pip/github-actions/npm weekly, grouped (runtime,

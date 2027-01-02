@@ -449,9 +449,8 @@ jobs:
         if: >-
           ${{
             !cancelled() &&
-            github.event_name != 'merge_group' &&
-            (github.event_name != 'pull_request' ||
-             github.event.pull_request.user.login != 'dependabot[bot]')
+            github.event_name == 'pull_request' &&
+            github.event.pull_request.user.login != 'dependabot[bot]'
           }}
         uses: wagoid/commitlint-github-action@v6.2.1
         with:
@@ -467,6 +466,21 @@ jobs:
         uses: wagoid/commitlint-github-action@v6.2.1
         with:
           configFile: commitlint.dependabot.config.mjs
+      - name: Install pinned Bun (commitlint on main)
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6  # v2
+        with:
+          bun-version-file: .bun-version
+      # A push can mix human and Dependabot commits, so pick the config per commit.
+      - name: Commitlint (main)
+        id: commitlint_push
+        if: ${{ !cancelled() && github.event_name == 'push' }}
+        env:
+          BASE_SHA: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
+        run: |
+          bun install --frozen-lockfile
+          bash scripts/lint-pushed-commits.sh "${BASE_SHA}" "${HEAD_SHA}"
       - name: OpenAPI breaking changes (oasdiff)
         id: oasdiff
         if: >-
@@ -546,8 +560,9 @@ jobs:
             api_compat|Public API compatibility (griffe)|just api-check|no code changes
             actionlint|Actionlint (workflows)|actionlint|no workflow changes
             yamllint|YAML lint|just check-yaml|no yaml changes
-            commitlint_humans|Commitlint (humans)|commitlint|merge_group or dependabot
+            commitlint_humans|Commitlint (humans)|commitlint|not a human PR
             commitlint_dependabot|Commitlint (dependabot)|commitlint|not dependabot PR
+            commitlint_push|Commitlint (main)|bash scripts/lint-pushed-commits.sh ${{ github.event.before }} ${{ github.sha }}|not a push to main
             oasdiff|OpenAPI breaking diff (oasdiff)|just export-openapi|no openapi.json changes
             sphinx|Sphinx docs build|just docs|no docs/code changes
         run: python3 scripts/ci_step_summary.py --job static
