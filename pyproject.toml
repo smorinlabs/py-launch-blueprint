@@ -41,7 +41,7 @@ classifiers = [
 # ADR 0020 — minimal library-first core. Bare `pip install py-launch-blueprint`
 # pulls only `pydantic` (5 packages total); adapters and optional capabilities
 # opt in via extras below.
-dependencies = ["pydantic>=2.0.0"]
+dependencies = ["pydantic>=2.14.4"]
 
 # Single-distribution + layered extras strategy (ADR 0020):
 #   base:    pure domain library (models, errors, ports, services, in-memory repo, config read)
