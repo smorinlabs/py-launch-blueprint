@@ -1,5 +1,48 @@
 # Changelog
 
+## [5.0.0](https://github.com/smorinlabs/py-launch-blueprint/compare/v4.2.0...v5.0.0) (2027-01-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **core:** Bare pip install py-launch-blueprint now installs only pydantic (base library). Install py-launch-blueprint[cli] for the plbp CLI, [http] for the live Py API adapter, [config] for TOML writes, and [logging] for structlog. CLIResult, rich_link, ExitCode, core/format.py, and core/logging.py moved out of py_launch_blueprint.core.
+
+### Features
+
+* **core:** isolate core library with minimal base deps and enforcement ([b3b102b](https://github.com/smorinlabs/py-launch-blueprint/commit/b3b102bcc5aa93574aa103e159511cfaa3fd0a67))
+* **test:** add selective inner-loop TIA and race-free pre-push suite ([87d0a7f](https://github.com/smorinlabs/py-launch-blueprint/commit/87d0a7fe1f547bacf10becda8e08a275a0759c79))
+
+
+### Bug Fixes
+
+* align press setup guidance with template ci ([c8f3cd5](https://github.com/smorinlabs/py-launch-blueprint/commit/c8f3cd56f6b71c4a76deb4118b3d66596ce79ce5))
+* **checks:** harden api compat checks and per-module dep enforcement ([15d9f4e](https://github.com/smorinlabs/py-launch-blueprint/commit/15d9f4e6b75e55829e4560b301f380acbea147de))
+* **ci:** pass bandit msg-template safely in Justfile ([c843528](https://github.com/smorinlabs/py-launch-blueprint/commit/c843528a534e0695e31853d939ee74e4190a2991))
+* **ci:** preserve pytest positional arguments ([5732380](https://github.com/smorinlabs/py-launch-blueprint/commit/57323803427667d36ad0b948f996e5b651b1e99b))
+* **ci:** read OpenAPI base spec from local BASE_SHA without git fetch ([482bf95](https://github.com/smorinlabs/py-launch-blueprint/commit/482bf954f3b4fe2195c5f41762ec2f8770073456))
+* **ci:** sync all extras in ci-local and check staged files ([05b6562](https://github.com/smorinlabs/py-launch-blueprint/commit/05b6562b403ced57cadd9c69d1d3a0086b844d0a))
+* **ci:** write sphinx html to RUNNER_TEMP and use binary oasdiff ([b4c47f1](https://github.com/smorinlabs/py-launch-blueprint/commit/b4c47f1a5a66f2f886fe9a959b75860a7a75ea21))
+* **cli:** escape plain table cells and flatten markdown newlines ([5a9396e](https://github.com/smorinlabs/py-launch-blueprint/commit/5a9396ee98bfc55e35052832ab7420bb6841be66))
+* **hooks:** scrub git local env vars before running pre-push pytest ([ba9ca19](https://github.com/smorinlabs/py-launch-blueprint/commit/ba9ca19cfe2fe8347c6957e472909e5355f6771a))
+* **muse:** allow replay of retired contributor audit runs ([225a30a](https://github.com/smorinlabs/py-launch-blueprint/commit/225a30aeef1401d25ec0eae1123eb82e9849a6ec))
+* **muse:** guard non-string historic model in triage replay ([44ab865](https://github.com/smorinlabs/py-launch-blueprint/commit/44ab8654be0d9a4eb355fa15ebf858a5dd9e0c41))
+* skip press verify where the wheel is missing ([e14e9cf](https://github.com/smorinlabs/py-launch-blueprint/commit/e14e9cf354e252b777829b011887be5a318fda08))
+* **test:** address PR [#642](https://github.com/smorinlabs/py-launch-blueprint/issues/642) review feedback on TIA and pre-push ([c16fff8](https://github.com/smorinlabs/py-launch-blueprint/commit/c16fff84c7cda2af9db3fe5936279d06d1ae358b))
+* **typing:** replace Any return types on lazy loaders ([4d98aab](https://github.com/smorinlabs/py-launch-blueprint/commit/4d98aab8f8a6940836150d4f852ec64533e8274e))
+
+
+### Dependencies
+
+* **deps-dev:** bump cogapp ([d385796](https://github.com/smorinlabs/py-launch-blueprint/commit/d385796376a6e65f0932d09c08ca050a425ff378))
+* **deps-dev:** bump the lint-and-format group across 1 directory with 3 updates ([9576c67](https://github.com/smorinlabs/py-launch-blueprint/commit/9576c6750ac87a5d246c779df5d665d2d9140d08))
+* **deps:** bump docutils from 0.22.4 to 0.23.1 ([91ff444](https://github.com/smorinlabs/py-launch-blueprint/commit/91ff444787637955313eaa081653dea3e2fb9dcb))
+* **deps:** bump filelock from 4.2.1 to 4.3.0 ([ab28d70](https://github.com/smorinlabs/py-launch-blueprint/commit/ab28d70a7956e61acb631163b5e7b3272979a8bd))
+* **deps:** move template-press to 6.1.0 for linux arm64 ([d9bd370](https://github.com/smorinlabs/py-launch-blueprint/commit/d9bd3707ee315b42de9a5a2f862527aa62f7541f))
+* **deps:** move template-press to 7.0.0 ([bc36444](https://github.com/smorinlabs/py-launch-blueprint/commit/bc36444dbf8a3673c3d532ec49c8ceba506c8d5e))
+* **deps:** move template-press to 7.1.0 ([47d96f7](https://github.com/smorinlabs/py-launch-blueprint/commit/47d96f786a0793a3a02ecb821ddbd54c0d74cdbe))
+* **deps:** move template-press to the rust 6.0.2 release ([dffa6c0](https://github.com/smorinlabs/py-launch-blueprint/commit/dffa6c00867402f6e6d66e02eecc2636f6059919))
+* **deps:** update astral tooling to uv 0.13.12, ruff 0.17.6, and ty 1.0.0 ([41e19a3](https://github.com/smorinlabs/py-launch-blueprint/commit/41e19a3aa3829d39c28a04ab59fe6460816a2372))
+
 ## [4.2.0](https://github.com/smorinlabs/py-launch-blueprint/compare/v4.1.0...v4.2.0) (2026-11-26)
 
 
