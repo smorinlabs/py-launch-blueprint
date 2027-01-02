@@ -465,10 +465,25 @@ def test_static_job_reports_every_tool_without_short_circuit():
         assert "!cancelled()" in cond, sid
         assert "steps.setup.outcome == 'success'" in cond, sid
         assert not by_id[sid].get("continue-on-error", False), sid
-    for sid in ("commitlint_humans", "commitlint_dependabot", "oasdiff"):
+    for sid in (
+        "commitlint_humans",
+        "commitlint_dependabot",
+        "commitlint_push",
+        "oasdiff",
+    ):
         assert sid in by_id, sid
         assert "!cancelled()" in by_id[sid]["if"], sid
         assert not by_id[sid].get("continue-on-error", False), sid
+
+
+def test_pushes_lint_commits_by_author():
+    steps = _workflow("ci.yml")["jobs"]["static"]["steps"]
+    by_id = {step.get("id"): step for step in steps if step.get("id")}
+    assert "github.event_name == 'pull_request'" in by_id["commitlint_humans"]["if"]
+    push = by_id["commitlint_push"]
+    assert "github.event_name == 'push'" in push["if"]
+    assert "scripts/lint-pushed-commits.sh" in push["run"]
+    assert push["env"]["BASE_SHA"] == "${{ github.event.before }}"
 
 
 @pytest.mark.parametrize(
