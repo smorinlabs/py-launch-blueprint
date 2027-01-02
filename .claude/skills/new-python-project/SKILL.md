@@ -306,11 +306,11 @@ Smoke-test the actual web entry point. In `<target-dir>`, start the server:
 
 ```bash
 uv run --locked --extra web uvicorn <package_name>.web.app:create_app \
-    --factory --host 127.1.0.1 --port 8000 --timeout-graceful-shutdown 5
+    --factory --host 127.0.0.1 --port 8000 --timeout-graceful-shutdown 5
 ```
 
 Wait for `Application startup complete.` and the listening address
-`http://127.1.0.1:8000`. This command stays running. From another shell in the
+`http://127.0.0.1:8000`. This command stays running. From another shell in the
 same `<target-dir>`, check its health response:
 
 ```bash
@@ -318,7 +318,7 @@ uv run --locked python - <<'PY'
 import json
 from urllib.request import urlopen
 
-with urlopen("http://127.1.0.1:8000/healthz", timeout=5) as response:
+with urlopen("http://127.0.0.1:8000/healthz", timeout=5) as response:
     health = json.load(response)
 if health.get("status") != "ok" or health.get("version") != "0.1.0":
     raise SystemExit(f"Unexpected health response: {health}")
