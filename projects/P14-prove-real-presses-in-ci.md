@@ -32,5 +32,5 @@ Each runs the full check, in its own CI job:
 - [x] [P14-TS01] Press with each name set, then run the full check on the new project.
 - [x] [P14-TS02] Test the skip decision, the final result, and that the workflow runs every name set.
 - [x] [P14-T01] Run each name set in parallel and report one result that always exists.
-- [ ] [P14-T02] Make `bootstrap-acceptance` a required check, once the owner agrees.
-- [ ] [P14-T03] Move to template-press 7.1.0 after its release.
+- [x] [P14-T02] Make `bootstrap-acceptance` a required check (2027-01-01).
+- [x] [P14-T03] Move to template-press 7.1.0.
