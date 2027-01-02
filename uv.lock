@@ -2322,14 +2322,17 @@ wheels = [
 
 [[package]]
 name = "sphinx-autodoc-typehints"
-version = "3.13.8"
+version = "3.17.13"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
+    { name = "docutils" },
+    { name = "pygments" },
     { name = "sphinx" },
+    { name = "typing-extensions", marker = "python_full_version < '3.15'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/3e/7a/7595b6b0a4b17469496a4c022cad82b518c49d982e7d1dff6489c7b265ba/sphinx_autodoc_typehints-3.13.8.tar.gz", hash = "sha256:13ec0aa539f952562c78f51e9e05ab19645ab9aaca8509f031874f384baea2ab", size = 97092, upload-time = "2026-09-29T15:38:05.837Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/62/11/baa40ecdc21cee152c3a3095c388a636fe63e0b4cdeb993358a8ec7a18bc/sphinx_autodoc_typehints-3.17.13.tar.gz", hash = "sha256:04bb81a72817a11d58372d13dc239e60e89eb229d0a45e07d878099c4e2baa2e", size = 544521, upload-time = "2026-12-18T00:03:21.76Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/bb/65/8d4bcb876423694e24beac3b35d508dd50b3de336b088efb1638ef4ca85c/sphinx_autodoc_typehints-3.13.8-py3-none-any.whl", hash = "sha256:9e0db0e16dcd552a44dc59fd47f4a5194ffecf6a3b80e365c681dab03a5a1dcf", size = 49305, upload-time = "2026-09-29T15:38:04.439Z" },
+    { url = "https://files.pythonhosted.org/packages/e2/ef/224bb7a17b58c32ed0398e847e39eba657b6e39c224e2ea8cb694deadf73/sphinx_autodoc_typehints-3.17.13-py3-none-any.whl", hash = "sha256:150bc29b112529e880c6fd1ffc73077e4fbb53901d38e63ed0f62bf4b010cdef", size = 211631, upload-time = "2026-12-18T00:03:20.231Z" },
 ]
 
 [[package]]
