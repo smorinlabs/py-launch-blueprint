@@ -60,7 +60,7 @@ case "$mode" in
             # One-line banner. ALWAYS exit 0 — a non-zero exit from a `just`
             # `shell()` call aborts the recipe, which would weaponize Tier 1
             # into Tier 2.
-            printf >&2 "\033[33m⚠  blueprint un-initialized — rebrand with \`uv run --locked press rebrand\` (see docs/POST_INIT.md).\033[0m\n"
+            printf >&2 "\033[33m⚠  blueprint un-initialized — use the same stable Press release to preview and apply the rebrand (see docs/POST_INIT.md).\033[0m\n"
         fi
         exit 0
         ;;
@@ -78,9 +78,15 @@ case "$mode" in
   carries the py-launch-blueprint identity (package name, repo name,
   CLI command, copyright holder, URLs).
 
-  Run one of:
-      uv run --locked press rebrand --target . --config press-answers.toml
-      (dry-run first: add --dry-run; see docs/POST_INIT.md afterwards)
+  Select the latest stable Press once in this shell. Stop if any command fails.
+      press_release=$(uvx --prerelease disallow --from template-press@latest press --version)
+      press_spec="template-press==${press_release#press }"
+      uvx --from "$press_spec" press rebrand --target . --config ../press-answers.toml --dry-run
+
+  Review the preview, then apply with the same version in this shell.
+      uvx --from "$press_spec" press rebrand --target . --config ../press-answers.toml
+
+  See the new-python-project skill for setup and verification.
 
   Escape hatches:
       • If you forked the blueprint to contribute back, create

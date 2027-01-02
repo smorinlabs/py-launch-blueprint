@@ -37,6 +37,13 @@ just check
 uv run --locked press verify
 ```
 
+The locked command matches the pre-push hook and generated CI. To reproduce
+the template's verification workflow, run this command in the template.
+
+```bash
+uvx --prerelease disallow --from template-press@latest press verify
+```
+
 `press` is not installed on Windows ARM64, because
 [template-press](https://pypi.org/project/template-press/) has no prebuilt
 binary for it. Skip that command there; the `press-verify` workflow runs it.

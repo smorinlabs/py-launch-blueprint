@@ -35,4 +35,5 @@ reviews:
       instructions: |
         For GitHub Actions workflows and project config, flag pinning and
         supply-chain risks, secret exposure, and drift from the conventions in
-        AGENTS.md (hook/CI tools run from the locked dev group via uv run).
+        AGENTS.md. Verify that the latest stable Template Press is limited to
+        template CI and project creation. Hooks and generated CI stay locked.

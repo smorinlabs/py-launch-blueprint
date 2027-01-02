@@ -54,8 +54,13 @@ clones, containers, and remote agent sessions start without it — run
 | Secret scan | `scripts/check-gitleaks.sh --staged` or `--range` |
 | Build | `uv build` (uv_build backend per ADR-06) |
 
-Hook/CI tools run from the locked dev group (`uv run`, never floating
-`uvx`) per WL-001 — versions come from `uv.lock`.
+Under WL-001, hooks and CI use the development tools locked in `uv.lock`
+through `uv run`. Template Press is the exception for template CI and new
+project creation. While `.github/workflows/bootstrap-acceptance.yml` exists,
+`press-verify` and the real rebrand tests select the latest stable Press from
+PyPI. Each rebrand uses one release from preview through verification.
+Local hooks still use the lockfile. Rebranding removes the bootstrap workflow,
+so generated projects also keep the locked version in CI.
 
 Web API conventions (problem+json, `/v1`, pagination, WEB-xx ids):
 `docs/design/0002-web-api-conventions.md`. After ANY web route change:
@@ -73,10 +78,11 @@ workflow enforce it).
    author/owner names, "Py Launch Blueprint") must press cleanly — either
    the default rewrite covers it or `press/press-rules.toml` declares its
    neutralization (`[[regenerate]]`, `[[reset]]`, `[[remove]]`, or a
-   reasoned exemption). Check locally:
-   - `uv run --locked press verify`
+   reasoned exemption). Choose the command for the check you are reproducing.
+   - For template CI, run `uvx --prerelease disallow --from template-press@latest press verify`.
+   - For local hooks and generated projects, run `uv run --locked press verify`.
 
-   `press` comes from the locked `template-press` package, a compiled binary
+   The `template-press` package provides a compiled binary
    with wheels for macOS, Linux (x86_64 and ARM64) and Windows x64. On Windows
    ARM64, `uv sync` leaves it out: `just press-verify` fails with a message, the
    pre-push hook and `just ci-local` skip it, and CI still runs the check.
@@ -285,7 +291,7 @@ See `docs/RELEASE.md` for tags, verification, and recovery.
 In the blueprint, `.claude/skills/new-python-project/SKILL.md` is the bootstrap
 runbook, also discovered through the `.agents/skills/new-python-project` symlink.
 Use it when the user requests a new project from this template. It checks tools,
-uses the locked press, previews cleanup and rebranding, and validates the result
+selects the latest stable Press release, previews cleanup and rebranding, and validates the result
 before opening the initial PR.
 
 Generated projects remove that SKILL.md. Configure an existing application with

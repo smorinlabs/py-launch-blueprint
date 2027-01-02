@@ -1,7 +1,6 @@
 """Template-only bootstrap skill checks; removed in generated projects."""
 
 import re
-import tomllib
 
 from tests.meta.test_codex_astral_plugin import (
     REPO_ROOT,
@@ -17,17 +16,21 @@ def test_repo_project_skill_description_stays_codex_compatible() -> None:
     assert len(_frontmatter_description(skill_text)) <= 1024
 
 
-def test_bootstrap_docs_name_the_pinned_press_version() -> None:
-    project = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    pins = [
-        match[1]
-        for requirement in project["dependency-groups"]["dev"]
-        if (match := re.match(r"template-press==([\w.]+)", requirement))
-    ]
-    assert len(pins) == 1
+def test_bootstrap_uses_one_stable_release_independent_of_the_project_lock() -> None:
     skill = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
-    readme = (SKILL_DIR / "README.md").read_text(encoding="utf-8")
-
-    for text in (skill, readme):
-        assert set(re.findall(r"template-press==(\d[\w.]*)", text)) == set(pins)
-    assert re.findall(r'version\("template-press"\).*= "([^"]+)"', skill) == pins
+    assert (
+        "uvx --prerelease disallow --from template-press@latest press --version"
+        in skill
+    )
+    assert not re.search(r"template-press==\d", skill)
+    for command in ("check-tools", "clean", "rebrand", "verify"):
+        assert f'uvx --from "$press_spec" press {command}' in skill
+    workflow = (REPO_ROOT / ".github/workflows/press-verify.yml").read_text(
+        encoding="utf-8"
+    )
+    assert ".github/workflows/bootstrap-acceptance.yml" in workflow
+    assert (
+        "uvx --prerelease disallow --from template-press@latest press verify"
+        in workflow
+    )
+    assert "uv run --locked press verify" in workflow

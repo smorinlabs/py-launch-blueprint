@@ -41,8 +41,10 @@ their own requested scope.
 
 Run commands from the stated directory and stop at a failed command. Replace
 angle-bracket placeholders with the collected values. The shell examples use
-Bash; keep the `bootstrap_*` variables available between steps. Record their
-resolved values when the execution tool starts a separate shell for each call.
+Bash. Keep the `bootstrap_*` variables and `press_spec` available between steps.
+If each call starts a separate shell, record these values when first assigned
+and restore them before later commands. Never resolve `press_spec` again between
+preview and apply. If the selected version is lost, start with a new preview.
 
 ### 1. Check prerequisites and collect missing identity
 
@@ -146,20 +148,22 @@ Supply all seven keys: the blueprint declares a display name, so its new
 identity must supply one too. Keep this file outside the target through the
 receipt check in step 6. It is operator input, not a project artifact.
 
-### 4. Install and check the locked press engine and Bun
+### 4. Select the latest stable Press release and check Bun
 
-All remaining commands run from `<target-dir>`. Sync the committed lockfile
-and use its released `template-press==7.1.0` throughout this runbook:
+Run from `<target-dir>`. Sync the project's locked dependencies and resolve
+Press separately. Keep `press_spec` in this shell through verification so
+preview and apply use the same release. The generated project's own CI
+continues to use its lockfile.
 
 ```bash
 uv sync --locked --group dev --extra cli --extra web
 uv run --locked python --version
-test "$(uv run --locked python -c 'from importlib.metadata import version; print(version("template-press"))')" = "7.1.0"
+press_release=$(uvx --prerelease disallow --from template-press@latest press --version)
+printf '%s\n' "$press_release"
+press_spec="template-press==${press_release#press }"
 ```
 
-Require Python 3.13 or newer. If the lockfile is stale or the expected engine
-is unavailable, resolve that failure before rebranding. Do not substitute a
-floating `uvx` invocation or a different press checkout for one of the phases.
+Require Python 3.13 or newer. Stop if sync or version selection fails.
 
 Install the target's pinned Bun, the JavaScript runtime used to regenerate
 `bun.lock`, and verify the executable that regeneration will see:
@@ -168,7 +172,7 @@ Install the target's pinned Bun, the JavaScript runtime used to regenerate
 export PATH="$HOME/.local/bin:$HOME/.bun/bin:${CARGO_HOME:-$HOME/.cargo}/bin:$PATH"
 scripts/install-bun.sh
 test "$(bun --version)" = "1.3.5"
-uv run --locked press check-tools --target .
+uvx --from "$press_spec" press check-tools --target .
 git status --short
 ```
 
@@ -185,14 +189,14 @@ inside source-package paths that the rebrand must rename. Use the target's
 `[[clean]]` declarations, which select the permitted cleanup paths:
 
 ```bash
-uv run --locked press clean --target . --show
+uvx --from "$press_spec" press clean --target . --show
 ```
 
 Review and report the listed paths, then execute the declared cleanup:
 
 ```bash
-uv run --locked press clean --target .
-uv run --locked press rebrand --target . \
+uvx --from "$press_spec" press clean --target .
+uvx --from "$press_spec" press rebrand --target . \
     --config "$bootstrap_answers" --dry-run
 ```
 
@@ -207,7 +211,7 @@ run declared edit or regeneration commands; their successful execution is
 part of the apply and validation gates.
 
 ```bash
-uv run --locked press rebrand --target . --config "$bootstrap_answers"
+uvx --from "$press_spec" press rebrand --target . --config "$bootstrap_answers"
 test -f press/press-receipt.toml
 ```
 
@@ -246,7 +250,7 @@ git add -A
 git diff --cached --check
 just check
 just pack-check
-uv run --locked press verify --target .
+uvx --from "$press_spec" press verify --target .
 uv lock --check
 uv build
 uv run --locked --extra cli <app_name> --help
