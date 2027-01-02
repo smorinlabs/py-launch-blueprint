@@ -285,7 +285,7 @@ See `docs/RELEASE.md` for tags, verification, and recovery.
 In the blueprint, `.claude/skills/new-python-project/SKILL.md` is the bootstrap
 runbook, also discovered through the `.agents/skills/new-python-project` symlink.
 Use it when the user requests a new project from this template. It checks tools,
-uses the locked press, previews cleanup and rebranding, and validates the result
+selects the latest stable Press release, previews cleanup and rebranding, and validates the result
 before opening the initial PR.
 
 Generated projects remove that SKILL.md. Configure an existing application with

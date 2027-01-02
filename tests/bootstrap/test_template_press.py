@@ -10,6 +10,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import shlex
 import shutil
 import socket
@@ -94,18 +95,12 @@ def test_committed_blueprint_generates_a_usable_project(tmp_path, name_set):
     executables = {name: shutil.which(name) for name in ("git", "uv", "just")}
     assert all(executables.values()), executables
     git, uv, just = (executables[name] for name in executables)
-    press = (
-        uv,
-        "run",
-        "--locked",
-        "--extra",
-        "cli",
-        "--extra",
-        "web",
-        "--project",
-        str(ROOT),
-        "press",
-    )
+    # Resolve once outside uv.lock. Preview and apply must use the same binary.
+    tool = (uv, "tool", "run", "--prerelease", "disallow", "--from")
+    version = _run(ROOT, *tool, "template-press@latest", "press", "--version").strip()
+    match = re.fullmatch(r"press (\d+\.\d+\.\d+)", version)
+    assert match, version
+    press = (*tool, f"template-press=={match[1]}", "press")
     target = tmp_path / identity["repo_name"]
     target.mkdir()
     source_commit = _run(ROOT, git, "rev-parse", "HEAD").strip()
@@ -294,6 +289,7 @@ def test_committed_blueprint_generates_a_usable_project(tmp_path, name_set):
     _run(target, git, "add", "--all")
     _run(target, git, "diff", "--cached", "--check")
     _run(target, just, "check")
+    _run(target, *press, "verify", "--target", ".")
     _run(target, uv, "run", "--locked", "press", "verify", "--target", ".")
     _run(target, uv, "lock", "--check")
     _run(target, git, "commit", "-m", "feat: initialize application")

@@ -143,8 +143,11 @@ jobs:
           cache-dependency-glob: "uv.lock"
       - name: press verify
         if: ${{ steps.gate.outputs.run == 'true' }}
-        # WL-001: hook/CI tools run from the locked dev group, never
-        # floating uvx — the version comes from uv.lock.
         run: |
+          set -euo pipefail
+          # Rebranding removes this workflow marker. Generated projects keep their fixed release.
+          if [ -f .github/workflows/bootstrap-acceptance.yml ]; then
+            exec uvx --prerelease disallow --from template-press@latest press verify
+          fi
           uv sync --locked --group dev
           uv run --locked press verify
