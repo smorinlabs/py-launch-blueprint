@@ -148,7 +148,7 @@ Supply all seven keys: the blueprint declares a display name, so its new
 identity must supply one too. Keep this file outside the target through the
 receipt check in step 6. It is operator input, not a project artifact.
 
-### 4. Select the latest stable Press release and check Bun
+### 4. Select the newest stable Press release below version 8 and check Bun
 
 Run from `<target-dir>`. Sync the project's locked dependencies and resolve
 Press separately. Keep `press_spec` in this shell through verification so
@@ -158,7 +158,7 @@ continues to use its lockfile.
 ```bash
 uv sync --locked --group dev --extra cli --extra web
 uv run --locked python --version
-press_release=$(uvx --prerelease disallow --from template-press@latest press --version)
+press_release=$(uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press --version)
 printf '%s\n' "$press_release"
 press_spec="template-press==${press_release#press }"
 ```

@@ -78,8 +78,8 @@ case "$mode" in
   carries the py-launch-blueprint identity (package name, repo name,
   CLI command, copyright holder, URLs).
 
-  Select the latest stable Press once in this shell. Stop if any command fails.
-      press_release=$(uvx --prerelease disallow --from template-press@latest press --version)
+  Select the newest stable Press below version 8 once in this shell. Stop if any command fails.
+      press_release=$(uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press --version)
       press_spec="template-press==${press_release#press }"
       uvx --from "$press_spec" press rebrand --target . --config ../press-answers.toml --dry-run
 

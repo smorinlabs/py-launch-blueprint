@@ -41,7 +41,7 @@ The locked command matches the pre-push hook and generated CI. To reproduce
 the template's verification workflow, run this command in the template.
 
 ```bash
-uvx --prerelease disallow --from template-press@latest press verify
+uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press verify
 ```
 
 `press` is not installed on Windows ARM64, because

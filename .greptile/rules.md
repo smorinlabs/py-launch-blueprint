@@ -22,7 +22,7 @@ Review production Python and project changes for:
   unpinned actions, secret exposure, and tools run via floating `uvx` instead
   of the locked dev group (`uv run`, per WL-001). Check the Template Press
   exception in AGENTS.md. Only template CI and project creation may select
-  stable Press at runtime. Flag any change that makes generated CI float.
+  stable Press below version 8 at runtime. Flag any change that makes generated CI float.
 - **Source-control hygiene** — flag generated artifacts, caches, build output,
   logs, and scratch files entering source control without a deliberate reason.
 
