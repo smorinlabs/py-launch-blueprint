@@ -562,7 +562,7 @@ jobs:
             yamllint|YAML lint|just check-yaml|no yaml changes
             commitlint_humans|Commitlint (humans)|commitlint|not a human PR
             commitlint_dependabot|Commitlint (dependabot)|commitlint|not dependabot PR
-            commitlint_push|Commitlint (main)|just verify-commits|not a push to main
+            commitlint_push|Commitlint (main)|bash scripts/lint-pushed-commits.sh ${{ github.event.before }} ${{ github.sha }}|not a push to main
             oasdiff|OpenAPI breaking diff (oasdiff)|just export-openapi|no openapi.json changes
             sphinx|Sphinx docs build|just docs|no docs/code changes
         run: python3 scripts/ci_step_summary.py --job static
