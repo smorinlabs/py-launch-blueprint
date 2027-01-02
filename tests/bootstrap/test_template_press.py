@@ -97,7 +97,18 @@ def test_committed_blueprint_generates_a_usable_project(tmp_path, name_set):
     git, uv, just = (executables[name] for name in executables)
     # Resolve once outside uv.lock. Preview and apply must use the same binary.
     tool = (uv, "tool", "run", "--prerelease", "disallow", "--from")
-    version = _run(ROOT, *tool, "template-press@latest", "press", "--version").strip()
+    query = (
+        uv,
+        "tool",
+        "run",
+        "--prerelease",
+        "disallow",
+        "--isolated",
+        "--refresh-package",
+        "template-press",
+        "--from",
+    )
+    version = _run(ROOT, *query, "template-press<8", "press", "--version").strip()
     match = re.fullmatch(r"press (\d+\.\d+\.\d+)", version)
     assert match, version
     press = (*tool, f"template-press=={match[1]}", "press")

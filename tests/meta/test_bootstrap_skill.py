@@ -19,7 +19,7 @@ def test_repo_project_skill_description_stays_codex_compatible() -> None:
 def test_bootstrap_uses_one_stable_release_independent_of_the_project_lock() -> None:
     skill = (SKILL_DIR / "SKILL.md").read_text(encoding="utf-8")
     assert (
-        "uvx --prerelease disallow --from template-press@latest press --version"
+        "uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press --version"
         in skill
     )
     assert not re.search(r"template-press==\d", skill)
@@ -30,7 +30,7 @@ def test_bootstrap_uses_one_stable_release_independent_of_the_project_lock() -> 
     )
     assert ".github/workflows/bootstrap-acceptance.yml" in workflow
     assert (
-        "uvx --prerelease disallow --from template-press@latest press verify"
+        "uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press verify"
         in workflow
     )
     assert "uv run --locked press verify" in workflow

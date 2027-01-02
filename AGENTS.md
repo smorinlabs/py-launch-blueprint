@@ -57,8 +57,11 @@ clones, containers, and remote agent sessions start without it — run
 Under WL-001, hooks and CI use the development tools locked in `uv.lock`
 through `uv run`. Template Press is the exception for template CI and new
 project creation. While `.github/workflows/bootstrap-acceptance.yml` exists,
-`press-verify` and the real rebrand tests select the latest stable Press from
-PyPI. Each rebrand uses one release from preview through verification.
+`press-verify` and the real rebrand tests select the newest stable Press below
+version 8 from PyPI. The limit exists because `template-press` 8.0.0 is a
+breaking release that this template does not support yet; the template's 8.0.0
+update removes it. `--isolated` ignores an installed `template-press` tool, and
+`--refresh-package` rechecks PyPI instead of trusting uv's cache. Each rebrand uses one release from preview through verification.
 Local hooks still use the lockfile. Rebranding removes the bootstrap workflow,
 so generated projects also keep the locked version in CI.
 
@@ -79,7 +82,7 @@ workflow enforce it).
    the default rewrite covers it or `press/press-rules.toml` declares its
    neutralization (`[[regenerate]]`, `[[reset]]`, `[[remove]]`, or a
    reasoned exemption). Choose the command for the check you are reproducing.
-   - For template CI, run `uvx --prerelease disallow --from template-press@latest press verify`.
+   - For template CI, run `uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press verify`.
    - For local hooks and generated projects, run `uv run --locked press verify`.
 
    The `template-press` package provides a compiled binary
@@ -291,7 +294,7 @@ See `docs/RELEASE.md` for tags, verification, and recovery.
 In the blueprint, `.claude/skills/new-python-project/SKILL.md` is the bootstrap
 runbook, also discovered through the `.agents/skills/new-python-project` symlink.
 Use it when the user requests a new project from this template. It checks tools,
-selects the latest stable Press release, previews cleanup and rebranding, and validates the result
+selects the newest stable Press release below version 8, previews cleanup and rebranding, and validates the result
 before opening the initial PR.
 
 Generated projects remove that SKILL.md. Configure an existing application with

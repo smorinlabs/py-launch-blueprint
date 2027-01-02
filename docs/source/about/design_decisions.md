@@ -185,7 +185,7 @@ classifiers are legacy and ambiguous.
 
 Hooks and CI run development tools from the locked `dev` group. Updates
 arrive through reviewable Dependabot pull requests. Template CI and new
-project creation select the latest stable Template Press so changes in the
+project creation select the newest stable Template Press below version 8 so changes in the
 published generator surface in the real rebrand tests. The generated project
 keeps using the version in `uv.lock` for its own checks.
 
@@ -892,7 +892,7 @@ template-press CLI reference.
 
 ### Press-verify drift guard
 **What** — any added/renamed file containing an identity value must press
-cleanly. Template CI runs `press verify` with the latest stable release.
+cleanly. Template CI runs `press verify` with the newest stable release below version 8.
 Local pre-push checks and generated CI use `uv run --locked press verify`.
 **Why** — if a new identity-bearing file has no rewrite coverage or
 declared neutralization, a fork would ship half-renamed; the drift check

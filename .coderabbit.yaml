@@ -35,5 +35,5 @@ reviews:
       instructions: |
         For GitHub Actions workflows and project config, flag pinning and
         supply-chain risks, secret exposure, and drift from the conventions in
-        AGENTS.md. Verify that the latest stable Template Press is limited to
+        AGENTS.md. Verify that the newest stable Template Press below version 8 is limited to
         template CI and project creation. Hooks and generated CI stay locked.

@@ -65,7 +65,7 @@ class TestGuardModes:
         result = _run(repo, "block")
         assert result.returncode == 1
         assert "blocked" in result.stderr
-        assert result.stderr.count("template-press@latest") == 1
+        assert result.stderr.count("--from 'template-press<8'") == 1
         assert result.stderr.count('uvx --from "$press_spec" press rebrand') == 2
         assert "--dry-run" in result.stderr
 

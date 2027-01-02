@@ -147,7 +147,7 @@ jobs:
           set -euo pipefail
           # Rebranding removes this workflow marker. Generated projects keep their fixed release.
           if [ -f .github/workflows/bootstrap-acceptance.yml ]; then
-            exec uvx --prerelease disallow --from template-press@latest press verify
+            exec uvx --prerelease disallow --isolated --refresh-package template-press --from 'template-press<8' press verify
           fi
           uv sync --locked --group dev
           uv run --locked press verify
